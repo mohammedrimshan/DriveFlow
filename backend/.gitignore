@@ -41,3 +41,7 @@ coverage/
 .vitest/
 .env.test
 .env.test.local
+
+
+# Allow test environment template
+!.env.test.example
