@@ -29,4 +29,28 @@ export enum ErrorMessage {
   COURSE_INACTIVE = "This course is currently unavailable",
 
   TOO_MANY_REQUESTS = "Too many requests. Please try again later",
+
+  RESOURCE_ALREADY_EXISTS = "Resource already exists",
+
+  ROUTE_NOT_FOUND = "Requested route not found",
+
+  INVALID_ID = "Invalid resource ID",
+
+  FILE_TOO_LARGE = "File size exceeds the allowed limit",
+
+  UNEXPECTED_FILE = "Unexpected file uploaded",
+
+  FILE_UPLOAD_FAILED = "File upload failed",
+
+  INVALID_JSON = "Invalid JSON request body",
+
+  TOO_MANY_LOGIN_ATTEMPTS =
+  "Too many login attempts. Please try again later",
+
+  TOO_MANY_OTP_REQUESTS =
+  "Too many OTP requests. Please try again later",
+
+  TOO_MANY_OTP_ATTEMPTS =
+  "Too many OTP verification attempts. Please try again later",
+
 }
