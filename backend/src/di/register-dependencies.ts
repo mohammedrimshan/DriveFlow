@@ -14,6 +14,8 @@ import {
   logger,
 } from "../infrastructure/logger/logger.js";
 
+import { registerMasterDataDependencies } from "./modules/master-data.di.js";
+
 const initializedContainers =
   new WeakSet<DependencyContainer>();
 
@@ -26,6 +28,7 @@ export const registerDependencies = (
   }
 
   registerAuthDependencies(container);
+  registerMasterDataDependencies(container);
 
   initializedContainers.add(container);
 
