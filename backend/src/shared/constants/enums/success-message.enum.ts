@@ -61,4 +61,20 @@ SUPER_ADMIN_SEED_COMPLETED = "Super Admin seeding completed successfully",
 
 SUPER_ADMIN_PASSWORD_RESET = "Super Admin password reset successfully",
 
+// Master Data
+MASTER_DATA_FETCHED = "Master data fetched successfully",
+MASTER_DATA_CREATED = "Master data created successfully",
+MASTER_DATA_UPDATED = "Master data updated successfully",
+MASTER_DATA_ACTIVATED = "Master data activated successfully",
+MASTER_DATA_DEACTIVATED = "Master data deactivated successfully",
+
+// Geographical Data
+COUNTRIES_FETCHED = "Countries fetched successfully",
+STATES_FETCHED = "States fetched successfully",
+DISTRICTS_FETCHED = "Districts fetched successfully",
+SUB_DISTRICTS_FETCHED = "Sub-districts fetched successfully",
+VILLAGES_FETCHED = "Villages fetched successfully",
+TOWNS_FETCHED = "Towns fetched successfully",
+PINCODE_FETCHED = "PIN code details fetched successfully",
+
 }

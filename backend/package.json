@@ -10,7 +10,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "typecheck:scripts": "tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --esModuleInterop --skipLibCheck --types node --experimentalDecorators --emitDecoratorMetadata scripts/create-admin.ts scripts/reset-admin-password.ts",
+    "typecheck:scripts": "tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --esModuleInterop --skipLibCheck --types node --experimentalDecorators --emitDecoratorMetadata scripts/create-admin.ts scripts/reset-admin-password.ts scripts/seed-master-data.ts",
     "seed:admin": "tsx scripts/create-admin.ts",
     "reset:admin-password": "tsx scripts/reset-admin-password.ts",
     "test": "vitest run",
@@ -19,7 +19,8 @@
     "test:integration": "vitest run tests/integration",
     "test:e2e": "vitest run tests/e2e",
     "test:coverage": "vitest run --coverage",
-    "typecheck:tests": "tsc --project tsconfig.test.json --noEmit"
+    "typecheck:tests": "tsc --project tsconfig.test.json --noEmit",
+    "seed:master-data": "tsx scripts/seed-master-data.ts"
   },
   "keywords": [
     "driveflow",

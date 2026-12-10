@@ -1,0 +1,8 @@
+export enum LocationType {
+  COUNTRY = "COUNTRY",
+  STATE = "STATE",
+  DISTRICT = "DISTRICT",
+  SUB_DISTRICT = "SUB_DISTRICT",
+  VILLAGE = "VILLAGE",
+  TOWN = "TOWN",
+}
