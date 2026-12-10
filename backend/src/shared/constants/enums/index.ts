@@ -6,3 +6,5 @@ export * from "./user-role.enum.js";
 export * from "./document-status.enum.js";
 export * from "./payment-method.enum.js";
 export * from "./payment-type.enum.js";
+export * from "./log-level.enum.js";
+export * from "./health-status.enum.js";

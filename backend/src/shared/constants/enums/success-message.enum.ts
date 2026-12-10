@@ -26,4 +26,6 @@ export enum SuccessMessage {
   PROGRESS_UPDATED = "Student progress updated successfully",
 
   DATA_FETCHED = "Data fetched successfully",
+
+  HEALTH_CHECK_SUCCESS = "Application is healthy",
 }
