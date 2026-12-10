@@ -53,4 +53,6 @@ export enum ErrorMessage {
   TOO_MANY_OTP_ATTEMPTS =
   "Too many OTP verification attempts. Please try again later",
 
+  DATABASE_UNAVAILABLE = "Database is unavailable",
+
 }

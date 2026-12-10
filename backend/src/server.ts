@@ -1,0 +1,157 @@
+import { createServer } from "node:http";
+
+import app from "./app.js";
+
+import { env } from "./config/env.config.js";
+
+import { logger } from "./infrastructure/logger/logger.js";
+
+import {
+  connectDatabase,
+  disconnectDatabase,
+} from "./infrastructure/database/mongodb/connection.js";
+
+const server = createServer(app);
+
+const SHUTDOWN_TIMEOUT_MS = 10000;
+
+let isShuttingDown = false;
+
+// Graceful shutdown
+
+const gracefulShutdown = async (
+  reason: string,
+  exitCode: number = 0,
+): Promise<void> => {
+  if (isShuttingDown) {
+    return;
+  }
+
+  isShuttingDown = true;
+
+  logger.info("Graceful shutdown initiated", {
+    reason,
+  });
+
+  const forceShutdownTimer = setTimeout(() => {
+    logger.error("Graceful shutdown timed out");
+
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS);
+
+  forceShutdownTimer.unref();
+
+  try {
+    // Stop accepting new HTTP requests
+
+    if (server.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+
+          resolve();
+        });
+      });
+    }
+
+    logger.info("HTTP server closed successfully");
+
+    // Close database connection
+
+    await disconnectDatabase();
+
+    logger.info("Application shutdown completed");
+
+    process.exitCode = exitCode;
+  } catch (error) {
+    logger.error("Application shutdown failed", {
+      errorName:
+        error instanceof Error
+          ? error.name
+          : "UnknownError",
+    });
+
+    process.exit(1);
+  } finally {
+    clearTimeout(forceShutdownTimer);
+  }
+};
+
+// Handle process termination signals
+
+process.on("SIGINT", () => {
+  void gracefulShutdown("SIGINT");
+});
+
+process.on("SIGTERM", () => {
+  void gracefulShutdown("SIGTERM");
+});
+
+// Handle unhandled promise rejections
+
+process.on("unhandledRejection", (reason: unknown) => {
+  logger.error("Unhandled promise rejection", {
+    errorName:
+      reason instanceof Error
+        ? reason.name
+        : "UnknownError",
+  });
+
+  void gracefulShutdown("unhandledRejection", 1);
+});
+
+// Handle uncaught exceptions
+
+process.on("uncaughtException", (error: Error) => {
+  logger.error("Uncaught exception", {
+    errorName: error.name,
+  });
+
+  process.exit(1);
+});
+
+// Handle HTTP server errors
+
+server.on("error", (error: NodeJS.ErrnoException) => {
+  logger.error("HTTP server error", {
+    errorName: error.name,
+    errorCode: error.code,
+  });
+
+  void gracefulShutdown("serverError", 1);
+});
+
+// Start application
+
+const startServer = async (): Promise<void> => {
+  try {
+    await connectDatabase();
+
+    if (isShuttingDown) {
+      await disconnectDatabase();
+      return;
+    }
+
+    server.listen(env.PORT, () => {
+      logger.info("DriveFlow backend started successfully", {
+        environment: env.NODE_ENV,
+        port: env.PORT,
+        apiPrefix: env.API_PREFIX,
+      });
+    });
+  } catch (error) {
+    logger.error("Application startup failed", {
+      errorName:
+        error instanceof Error
+          ? error.name
+          : "UnknownError",
+    });
+
+    await gracefulShutdown("startupFailure", 1);
+  }
+};
+
+void startServer();
