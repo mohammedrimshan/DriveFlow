@@ -28,4 +28,37 @@ export enum SuccessMessage {
   DATA_FETCHED = "Data fetched successfully",
 
   HEALTH_CHECK_SUCCESS = "Application is healthy",
+
+  REGISTRATION_SUCCESS = "Registration successful",
+
+TOKEN_REFRESHED = "Token refreshed successfully",
+
+PROFILE_FETCHED = "Profile fetched successfully",
+
+PROFILE_UPDATED = "Profile updated successfully",
+
+PROFILE_SUBMITTED = "Profile submitted for verification",
+
+PROFILE_UNDER_REVIEW = "Profile is under review",
+
+PROFILE_APPROVED = "Profile approved successfully",
+
+PROFILE_REJECTED = "Profile rejected successfully",
+
+PASSWORD_CHANGED = "Password changed successfully",
+
+ACCOUNT_BLOCKED = "Account blocked successfully",
+
+ACCOUNT_UNBLOCKED = "Account unblocked successfully",
+
+SESSION_REVOKED = "Session revoked successfully",
+
+SUPER_ADMIN_CREATED = "Super Admin account created successfully",
+
+SUPER_ADMIN_ALREADY_EXISTS = "Super Admin account already exists",
+
+SUPER_ADMIN_SEED_COMPLETED = "Super Admin seeding completed successfully",
+
+SUPER_ADMIN_PASSWORD_RESET = "Super Admin password reset successfully",
+
 }

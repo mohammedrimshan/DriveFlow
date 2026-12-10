@@ -55,4 +55,77 @@ export enum ErrorMessage {
 
   DATABASE_UNAVAILABLE = "Database is unavailable",
 
+  USER_NOT_FOUND = "User not found",
+
+  EMAIL_ALREADY_EXISTS = "Email already exists",
+
+  ACCOUNT_BLOCKED = "Your account has been blocked",
+
+  PROFILE_INCOMPLETE = "Please complete your profile",
+
+  PROFILE_NOT_APPROVED = "Your profile has not been approved",
+
+  PROFILE_ALREADY_APPROVED = "Profile is already approved",
+
+  PROFILE_ALREADY_SUBMITTED = "Profile is already submitted",
+
+  INVALID_VERIFICATION_STATUS = "Invalid verification status transition",
+
+  ACCESS_TOKEN_REQUIRED = "Access token is required",
+
+  REFRESH_TOKEN_REQUIRED = "Refresh token is required",
+
+  INVALID_ACCESS_TOKEN = "Invalid access token",
+
+  INVALID_REFRESH_TOKEN = "Invalid refresh token",
+
+  ACCESS_TOKEN_EXPIRED = "Access token has expired",
+
+  REFRESH_TOKEN_EXPIRED = "Refresh token has expired",
+
+  SESSION_EXPIRED = "Session has expired",
+
+  SESSION_REVOKED = "Session has been revoked",
+
+  INVALID_CURRENT_PASSWORD = "Current password is incorrect",
+
+  PASSWORD_REUSE_NOT_ALLOWED = "New password must be different from current password",
+
+  INVALID_CSRF_TOKEN = "Invalid CSRF token",
+
+  PASSWORD_TOO_LONG = "Password must not exceed 72 bytes",
+
+  PASSWORD_TOO_SHORT = "Password does not meet the minimum length requirement",
+
+  INVALID_EMAIL = "Invalid email address",
+
+  SESSION_NOT_FOUND = "Session not found",
+
+  PASSWORD_UPDATE_CONFLICT = "Password has changed. Please try again",
+
+  CSRF_ORIGIN_REQUIRED = "Request origin is required",
+
+CSRF_ORIGIN_NOT_ALLOWED = "Request origin is not allowed",
+
+EMAIL_REQUIRED = "Email is required",
+
+PASSWORD_REQUIRED = "Password is required",
+
+CURRENT_PASSWORD_REQUIRED = "Current password is required",
+
+NEW_PASSWORD_REQUIRED = "New password is required",
+
+INVALID_FIELD_TYPE = "Invalid field type",
+
+UNEXPECTED_FIELDS = "Request contains unexpected fields",
+
+SUPER_ADMIN_CREDENTIALS_REQUIRED = "Super Admin email and password are required",
+
+SUPER_ADMIN_EMAIL_CONFLICT = "Configured Super Admin email belongs to another user role",
+
+SUPER_ADMIN_SEED_FAILED = "Failed to seed Super Admin account",
+
+SUPER_ADMIN_NOT_FOUND = "Super Admin account not found",
+
+SUPER_ADMIN_PASSWORD_RESET_FAILED = "Failed to reset Super Admin password",
 }

@@ -1,0 +1,7 @@
+export enum VerificationStatus {
+  INCOMPLETE = "INCOMPLETE",
+  PENDING = "PENDING",
+  UNDER_REVIEW = "UNDER_REVIEW",
+  APPROVED = "APPROVED",
+  REJECTED = "REJECTED",
+}

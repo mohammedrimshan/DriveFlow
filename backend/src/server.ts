@@ -1,11 +1,15 @@
-import { createServer } from "node:http";
+import "reflect-metadata";
 
+import { createServer } from "node:http";
 import app from "./app.js";
 
 import { env } from "./config/env.config.js";
 
 import { logger } from "./infrastructure/logger/logger.js";
 
+import {
+  registerDependencies,
+} from "./di/register-dependencies.js";
 import {
   connectDatabase,
   disconnectDatabase,
@@ -135,22 +139,25 @@ const startServer = async (): Promise<void> => {
       return;
     }
 
+    registerDependencies();
+
     server.listen(env.PORT, () => {
-      logger.info("DriveFlow backend started successfully", {
-        environment: env.NODE_ENV,
+      logger.info("Server started successfully", {
         port: env.PORT,
+        environment: env.NODE_ENV,
         apiPrefix: env.API_PREFIX,
       });
     });
+
   } catch (error) {
-    logger.error("Application startup failed", {
+    logger.error("Failed to start server", {
       errorName:
         error instanceof Error
           ? error.name
           : "UnknownError",
     });
 
-    await gracefulShutdown("startupFailure", 1);
+    await gracefulShutdown("STARTUP_FAILURE", 1);
   }
 };
 
