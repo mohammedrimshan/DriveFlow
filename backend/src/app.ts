@@ -16,6 +16,7 @@ import { notFoundMiddleware } from "./middleware/not-found.middleware.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
 
 import healthRoutes from "./modules/health/presentation/routes/health.routes.js";
+import authRoutes from "./modules/auth/presentation/routes/auth.routes.js";
 
 const app: Express = express();
 
@@ -74,7 +75,7 @@ app.use(cookieParser());
 
 app.use(`${env.API_PREFIX}/health`, healthRoutes);
 
-// Feature module routes will be registered here.
+app.use(`${env.API_PREFIX}/auth`, authRoutes);
 
 // Route not found middleware
 

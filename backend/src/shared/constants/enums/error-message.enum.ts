@@ -106,4 +106,16 @@ export enum ErrorMessage {
   CSRF_ORIGIN_REQUIRED = "Request origin is required",
 
 CSRF_ORIGIN_NOT_ALLOWED = "Request origin is not allowed",
+
+EMAIL_REQUIRED = "Email is required",
+
+PASSWORD_REQUIRED = "Password is required",
+
+CURRENT_PASSWORD_REQUIRED = "Current password is required",
+
+NEW_PASSWORD_REQUIRED = "New password is required",
+
+INVALID_FIELD_TYPE = "Invalid field type",
+
+UNEXPECTED_FIELDS = "Request contains unexpected fields",
 }

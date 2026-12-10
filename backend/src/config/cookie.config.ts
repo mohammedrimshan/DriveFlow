@@ -1,29 +1,32 @@
 import type { CookieOptions } from "express";
+
 import { env } from "./env.config.js";
 import { JWT_CONFIG } from "./jwt.config.js";
 
-const isProduction = env.NODE_ENV === "production";
-
 const baseCookieOptions: CookieOptions = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: "lax",
+    httpOnly: true,
+
+    secure: env.NODE_ENV === "production",
+
+    sameSite: "lax",
 };
 
 export const COOKIE_CONFIG = {
-  ACCESS_TOKEN: {
-    ...baseCookieOptions,
+    ACCESS_TOKEN: {
+        ...baseCookieOptions,
 
-    path: env.API_PREFIX,
+        path: env.API_PREFIX,
 
-    maxAge: JWT_CONFIG.ACCESS_TOKEN.EXPIRES_IN * 1000,
-  },
+        maxAge:
+            JWT_CONFIG.ACCESS_TOKEN.EXPIRES_IN * 1000,
+    },
 
-  REFRESH_TOKEN: {
-    ...baseCookieOptions,
+    REFRESH_TOKEN: {
+        ...baseCookieOptions,
 
-    path: `${env.API_PREFIX}/auth`,
+        path: `${env.API_PREFIX}/auth`,
 
-    maxAge: JWT_CONFIG.REFRESH_TOKEN.EXPIRES_IN * 1000,
-  },
+        maxAge:
+            JWT_CONFIG.REFRESH_TOKEN.EXPIRES_IN * 1000,
+    },
 } satisfies Record<string, CookieOptions>;
