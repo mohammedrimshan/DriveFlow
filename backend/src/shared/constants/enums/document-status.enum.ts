@@ -1,0 +1,6 @@
+export enum DocumentStatus {
+  UPLOADED = "UPLOADED",
+  UNDER_REVIEW = "UNDER_REVIEW",
+  APPROVED = "APPROVED",
+  REJECTED = "REJECTED",
+}
