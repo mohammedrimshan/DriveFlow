@@ -3,16 +3,25 @@ import { z } from "zod";
 
 const envSchema = z
   .object({
+    // Application Configuration
+
     NODE_ENV: z
       .enum(["development", "production", "test"])
       .default("development"),
 
-    PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+    PORT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(65535)
+      .default(5000),
 
     API_PREFIX: z
       .string()
       .regex(/^\/[a-zA-Z0-9/_-]+$/)
       .default("/api/v1"),
+
+    // Database Configuration
 
     MONGODB_URI: z
       .string()
@@ -24,6 +33,8 @@ const envSchema = z
           value.startsWith("mongodb+srv://"),
         "Invalid MongoDB connection URI",
       ),
+
+    // Client Configuration
 
     CLIENT_URL: z.url().refine(
       (value) =>
@@ -60,9 +71,17 @@ const envSchema = z
       .positive()
       .default(604800),
 
-    JWT_ISSUER: z.string().trim().min(1).default("driveflow-api"),
+    JWT_ISSUER: z
+      .string()
+      .trim()
+      .min(1)
+      .default("driveflow-api"),
 
-    JWT_AUDIENCE: z.string().trim().min(1).default("driveflow-client"),
+    JWT_AUDIENCE: z
+      .string()
+      .trim()
+      .min(1)
+      .default("driveflow-client"),
 
     // Password Configuration
 
@@ -72,7 +91,37 @@ const envSchema = z
       .min(10)
       .max(14)
       .default(12),
+
+    // Super Admin Seeder Configuration
+
+    SUPER_ADMIN_EMAIL: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .pipe(
+        z.email({
+          error: "Invalid Super Admin email address",
+        }),
+      )
+      .optional(),
+
+    SUPER_ADMIN_PASSWORD: z
+      .string()
+      .min(
+        16,
+        "Super Admin password must contain at least 16 characters",
+      )
+      .refine(
+        (password) => Buffer.byteLength(password, "utf8") <= 72,
+        {
+          message: "Super Admin password must not exceed 72 bytes",
+        },
+      )
+      .optional(),
   })
+
+  // Ensure access and refresh secrets are different
+
   .refine(
     (data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET,
     {
@@ -80,15 +129,21 @@ const envSchema = z
       path: ["JWT_REFRESH_SECRET"],
     },
   )
+
+  // Ensure refresh token expiry is greater than access token expiry
+
   .refine(
     (data) =>
       data.JWT_REFRESH_EXPIRES_IN_SECONDS >
       data.JWT_ACCESS_EXPIRES_IN_SECONDS,
     {
-      message: "Refresh token expiry must be greater than access token expiry",
+      message:
+        "Refresh token expiry must be greater than access token expiry",
       path: ["JWT_REFRESH_EXPIRES_IN_SECONDS"],
     },
   );
+
+// Validate environment variables
 
 const result = envSchema.safeParse(process.env);
 
@@ -101,6 +156,8 @@ if (!result.success) {
 
   process.exit(1);
 }
+
+// Export validated and immutable environment configuration
 
 export const env = Object.freeze(result.data);
 

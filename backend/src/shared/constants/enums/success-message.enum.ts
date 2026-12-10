@@ -52,4 +52,13 @@ ACCOUNT_BLOCKED = "Account blocked successfully",
 ACCOUNT_UNBLOCKED = "Account unblocked successfully",
 
 SESSION_REVOKED = "Session revoked successfully",
+
+SUPER_ADMIN_CREATED = "Super Admin account created successfully",
+
+SUPER_ADMIN_ALREADY_EXISTS = "Super Admin account already exists",
+
+SUPER_ADMIN_SEED_COMPLETED = "Super Admin seeding completed successfully",
+
+SUPER_ADMIN_PASSWORD_RESET = "Super Admin password reset successfully",
+
 }

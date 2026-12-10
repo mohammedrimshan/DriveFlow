@@ -9,7 +9,10 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "typecheck:scripts": "tsc --ignoreConfig --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --esModuleInterop --skipLibCheck --types node --experimentalDecorators --emitDecoratorMetadata scripts/create-admin.ts scripts/reset-admin-password.ts",
+    "seed:admin": "tsx scripts/create-admin.ts",
+    "reset:admin-password": "tsx scripts/reset-admin-password.ts"
   },
   "keywords": [
     "driveflow",

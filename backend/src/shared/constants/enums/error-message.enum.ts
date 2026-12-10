@@ -118,4 +118,14 @@ NEW_PASSWORD_REQUIRED = "New password is required",
 INVALID_FIELD_TYPE = "Invalid field type",
 
 UNEXPECTED_FIELDS = "Request contains unexpected fields",
+
+SUPER_ADMIN_CREDENTIALS_REQUIRED = "Super Admin email and password are required",
+
+SUPER_ADMIN_EMAIL_CONFLICT = "Configured Super Admin email belongs to another user role",
+
+SUPER_ADMIN_SEED_FAILED = "Failed to seed Super Admin account",
+
+SUPER_ADMIN_NOT_FOUND = "Super Admin account not found",
+
+SUPER_ADMIN_PASSWORD_RESET_FAILED = "Failed to reset Super Admin password",
 }
