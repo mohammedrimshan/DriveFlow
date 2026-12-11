@@ -17,6 +17,7 @@ import { errorMiddleware } from "./middleware/error.middleware.js";
 
 import healthRoutes from "./modules/health/presentation/routes/health.routes.js";
 import authRoutes from "./modules/auth/presentation/routes/auth.routes.js";
+import masterDataRoutes from "./modules/master-data/presentation/routes/master-data.routes.js";
 
 const app: Express = express();
 
@@ -76,6 +77,11 @@ app.use(cookieParser());
 app.use(`${env.API_PREFIX}/health`, healthRoutes);
 
 app.use(`${env.API_PREFIX}/auth`, authRoutes);
+
+app.use(
+  `${env.API_PREFIX}/master-data`,
+  masterDataRoutes,
+);
 
 // Route not found middleware
 

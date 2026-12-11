@@ -1,0 +1,86 @@
+import { MasterDataType } from "../../../../shared/constants/enums/index.js";
+
+import type { CreateMasterData } from "../../domain/repositories/master-data.repository.interface.js";
+
+export const QUALIFICATION_DATA: CreateMasterData[] = [
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "NO_FORMAL_EDUCATION",
+    name: "No Formal Education",
+    description: null,
+    sortOrder: 1,
+    isActive: true,
+  },
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "BELOW_SSLC",
+    name: "Below SSLC",
+    description: null,
+    sortOrder: 2,
+    isActive: true,
+  },
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "SSLC",
+    name: "SSLC / 10th",
+    description: null,
+    sortOrder: 3,
+    isActive: true,
+  },
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "HIGHER_SECONDARY",
+    name: "Plus Two / 12th",
+    description: null,
+    sortOrder: 4,
+    isActive: true,
+  },
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "ITI",
+    name: "ITI",
+    description: null,
+    sortOrder: 5,
+    isActive: true,
+  },
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "DIPLOMA",
+    name: "Diploma",
+    description: null,
+    sortOrder: 6,
+    isActive: true,
+  },
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "DEGREE",
+    name: "Degree",
+    description: null,
+    sortOrder: 7,
+    isActive: true,
+  },
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "POSTGRADUATE",
+    name: "Postgraduate",
+    description: null,
+    sortOrder: 8,
+    isActive: true,
+  },
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "DOCTORATE",
+    name: "Doctorate",
+    description: null,
+    sortOrder: 9,
+    isActive: true,
+  },
+  {
+    type: MasterDataType.QUALIFICATION,
+    code: "OTHER",
+    name: "Other",
+    description: null,
+    sortOrder: 10,
+    isActive: true,
+  },
+];

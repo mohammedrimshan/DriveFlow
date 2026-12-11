@@ -11,6 +11,7 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.test.example
 
 # Logs
 logs/
@@ -35,13 +36,7 @@ uploads/
 *.pem
 *.key
 
-
 # Testing
-coverage/
 .vitest/
 .env.test
 .env.test.local
-
-
-# Allow test environment template
-!.env.test.example

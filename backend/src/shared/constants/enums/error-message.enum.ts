@@ -128,4 +128,24 @@ SUPER_ADMIN_SEED_FAILED = "Failed to seed Super Admin account",
 SUPER_ADMIN_NOT_FOUND = "Super Admin account not found",
 
 SUPER_ADMIN_PASSWORD_RESET_FAILED = "Failed to reset Super Admin password",
+
+// Master Data
+MASTER_DATA_NOT_FOUND = "Master data option not found",
+MASTER_DATA_ALREADY_EXISTS = "Master data option already exists",
+MASTER_DATA_INACTIVE = "Master data option is inactive",
+INVALID_MASTER_DATA_TYPE = "Invalid master data type",
+INVALID_MASTER_DATA_CODE = "Invalid master data code",
+INVALID_SORT_ORDER = "Invalid sort order",
+
+// Geographical Data
+LOCATION_NOT_FOUND = "Location not found",
+INVALID_LOCATION_TYPE = "Invalid location type",
+INVALID_LOCATION_HIERARCHY = "Invalid geographical hierarchy",
+INVALID_COUNTRY_CODE = "Invalid country code",
+INVALID_PINCODE = "Invalid PIN code",
+PINCODE_NOT_FOUND = "PIN code not found",
+
+// External Services
+EXTERNAL_SERVICE_UNAVAILABLE = "External service is temporarily unavailable",
+INVALID_EXTERNAL_RESPONSE = "Invalid response from external service",
 }

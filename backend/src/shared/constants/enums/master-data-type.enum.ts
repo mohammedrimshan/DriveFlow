@@ -1,0 +1,4 @@
+export enum MasterDataType {
+  QUALIFICATION = "QUALIFICATION",
+  VEHICLE_CLASS = "VEHICLE_CLASS",
+}
