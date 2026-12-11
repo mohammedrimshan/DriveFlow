@@ -17,8 +17,16 @@ import {
 } from "../controllers/location.controller.js";
 
 import {
+  PostalController,
+} from "../controllers/postal.controller.js";
+
+import {
   emptyQuerySchema,
 } from "../validators/master-data.validator.js";
+
+import {
+  lookupPincodeParamsSchema,
+} from "../validators/postal.validator.js";
 
 import {
   getCountriesQuerySchema,
@@ -36,6 +44,8 @@ const router: Router = Router();
 const masterDataController = new MasterDataController();
 
 const locationController = new LocationController();
+
+const postalController = new PostalController();
 
 // ==============================
 // Admin routes
@@ -161,8 +171,13 @@ router.get(
 // Postal routes
 // ==============================
 
-// PIN code lookup will be registered
-// after the postal service implementation
-// and dependency injection are completed.
+router.get(
+  "/pincode/:pincode",
+  validateRequest({
+    params: lookupPincodeParamsSchema,
+    query: emptyQuerySchema,
+  }),
+  postalController.lookupPincode,
+);
 
 export default router;

@@ -41,6 +41,17 @@ import { GetCountriesUseCase } from "../../modules/master-data/application/use-c
 
 import { GetLocationsByParentUseCase } from "../../modules/master-data/application/use-cases/get-locations-by-parent.use-case.js";
 
+import type { ICountryService } from "../../modules/master-data/domain/services/country.service.interface.js";
+
+import type { IPostalService } from "../../modules/master-data/domain/services/postal.service.interface.js";
+
+import { CountryService } from "../../modules/master-data/infrastructure/services/country.service.js";
+
+import { PostalService } from "../../modules/master-data/infrastructure/services/postal.service.js";
+
+import { LookupPincodeUseCase } from "../../modules/master-data/application/use-cases/lookup-pincode.use-case.js";
+
+
 export function registerMasterDataDependencies(
   container: DependencyContainer,
 ): void {
@@ -195,7 +206,41 @@ export function registerMasterDataDependencies(
         ),
     },
   );
+  // ==============================
+  // External services
+  // ==============================
 
-  // External services and LookupPincodeUseCase
-  // will be registered during external service integration.
+  container.register<ICountryService>(
+    tokens.COUNTRY_SERVICE,
+    {
+      useFactory: instanceCachingFactory(
+        () => new CountryService(),
+      ),
+    },
+  );
+
+  container.register<IPostalService>(
+    tokens.POSTAL_SERVICE,
+    {
+      useFactory: instanceCachingFactory(
+        () => new PostalService(),
+      ),
+    },
+  );
+
+  // ==============================
+  // Postal use cases
+  // ==============================
+
+  container.register<LookupPincodeUseCase>(
+    tokens.LOOKUP_PINCODE_USE_CASE,
+    {
+      useFactory: (dependencyContainer) =>
+        new LookupPincodeUseCase(
+          dependencyContainer.resolve<IPostalService>(
+            tokens.POSTAL_SERVICE,
+          ),
+        ),
+    },
+  );
 }
