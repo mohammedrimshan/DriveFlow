@@ -26,7 +26,7 @@ The Student self-registration backend has passed runtime and API checks through 
 | 9 | Dependency injection and integration | Approved for offline development |
 | 10 | Database migration, testing, and verification | 10A, 10B, 10B.1, and 10C completed |
 | 11 | Backend runtime and API testing | 11A–11E.2 recorded in Git Milestone 3. Remaining activation checks are listed below. |
-| 12 | Frontend Integration | Next development phase |
+| 12 | Frontend Integration | VAHAN public pages and performance optimization verified. State and backend integration are pending. |
 
 All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
 
@@ -54,9 +54,28 @@ Phase 8 approved the restricted registration cookie and session scopes, independ
 
 Final registration draft verification passed at revision 5. Milestone validation reported 139 passing automated tests across 12 test files, comprising 111 unit tests and 28 integration tests. Backend, scripts, and test TypeScript checks reported no errors.
 
+### Frontend foundation and VAHAN migration
+
+The frontend uses React, strict TypeScript, Vite, pnpm, Tailwind CSS v4, and shadcn/ui. Features use kebab-case filenames and share design primitives through `src/shared/`. The VAHAN landing and sign-in pages were migrated from the Claude reference. Their public theme is scoped independently of future ERP dashboard themes. [Frontend setup](../frontend/README.md)
+
+Route-based code splitting separates landing and sign-in. Motion uses `LazyMotion`, and Lottie loads on demand with a static poster for reduced motion. DriveFlow uses an original lane animation because the reference asset's licence could not be verified. The runtime logo is lossless WebP with verified decoded pixel equivalence, and the original PNG is retained.
+
+Entry JavaScript fell from **738.96 kB to 378.60 kB**, and its gzipped size fell from **234.12 kB to 127.21 kB**. Independent terminal verification passed TypeScript, ESLint, production build, frozen install, and dependency audit. The audit reported no known dependency vulnerabilities. Production latency remains unmeasured.
+
+### Upcoming frontend implementation
+
+Authentication, registration, and password recovery remain unintegrated. RTK Query replaces the earlier TanStack Query plan.
+
+1. Redux Toolkit store and typed custom hooks.
+2. Theme state management.
+3. Axios clients and interceptors.
+4. RTK Query with a custom Axios base query.
+5. Backend authentication integration.
+6. Protected routes and role-based layouts.
+7. Student self-registration.
+
 ### Remaining Students work
 
-- Phase 12 — Frontend Integration is the next development phase.
 - Verify real Turnstile, atomic account activation through the frontend, email and mobile login for newly registered students, replay attempts with old credentials, and the remaining activation security checks.
 - Verify live OTP delivery and implement a production SMS provider and shared atomic CAPTCHA replay protection.
 - Decide the landline format and the compatibility policy for legacy email-only registration.
@@ -75,7 +94,6 @@ Final registration draft verification passed at revision 5. Milestone validation
 - Practice sessions.
 - Progress tracking.
 - Administrative dashboard.
-- React and TypeScript frontend.
 - Production deployment.
 
 ## Known baseline

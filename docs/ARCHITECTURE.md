@@ -50,6 +50,24 @@ India-wide PIN code lookup calls an external postal API. The adapter applies a t
 
 Vitest runs in Node.js. Unit tests cover JWT and password services, test configuration, and smoke checks. Supertest exercises the Express app in API integration tests, and MongoDB integration tests use dedicated setup and cleanup hooks. Vitest runs files serially to avoid interference with the shared test database. V8 coverage is available. Dedicated automated Master Data tests are pending. [Vitest configuration](../backend/vitest.config.ts) · [Integration setup](../backend/tests/setup/integration-setup.ts)
 
-## Planned architecture
+## Implemented frontend
 
-React and TypeScript are planned for the frontend. Student Registration and Profile Management is in design. Its database model and API contracts require approval before implementation. Future business modules and production deployment are tracked in [project status](PROJECT_STATUS.md). Their implementation and deployment topology remain to be defined.
+The frontend uses React, strict TypeScript, Vite, pnpm, Tailwind CSS v4, and shadcn/ui with Radix. It follows a feature-based structure, with kebab-case filenames and PascalCase component names. The app layer composes routes, feature folders own page behavior, and shared folders contain reusable components, animations, and constants. [Frontend setup and layout](../frontend/README.md)
+
+The VAHAN landing and sign-in pages were migrated from the Claude reference. The public pages use scoped theme tokens independent of future ERP dashboard themes. React lazy loading splits the routes, and Motion uses `LazyMotion`. The Lottie lane loads when visible and uses a static poster for reduced motion. Its animation was authored for DriveFlow because the reference asset's licence could not be verified. The runtime logo uses lossless WebP with verified decoded pixel equivalence and retains the original PNG in source.
+
+The optimized entry bundle is **378.60 kB**, down from **738.96 kB**. The gzipped entry is **127.21 kB**, down from **234.12 kB**. TypeScript, ESLint, the production build, frozen install, and audit passed in independent verification. The audit reported no known dependency vulnerabilities. Production latency remains unmeasured.
+
+## Planned frontend architecture
+
+Frontend authentication, student registration, and password recovery still await integration. Redux Toolkit will manage global client state and theme preferences. RTK Query replaces the earlier TanStack Query plan for server state and caching. The Axios transport and interceptor layer will also serve RTK Query through a custom Axios base query.
+
+1. Redux Toolkit store and typed custom hooks.
+2. Theme state management.
+3. Axios clients and interceptors.
+4. RTK Query with a custom Axios base query.
+5. Backend authentication integration.
+6. Protected routes and role-based layouts.
+7. Student self-registration.
+
+Future business modules and production deployment are tracked in [project status](PROJECT_STATUS.md). Their deployment topology remains to be defined.
