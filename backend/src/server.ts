@@ -1,7 +1,7 @@
 import "reflect-metadata";
 
 import { createServer } from "node:http";
-import app from "./app.js";
+import { createApp } from "./app.js";
 
 import { env } from "./config/env.config.js";
 
@@ -15,7 +15,7 @@ import {
   disconnectDatabase,
 } from "./infrastructure/database/mongodb/connection.js";
 
-const server = createServer(app);
+const server = createServer();
 
 const SHUTDOWN_TIMEOUT_MS = 10000;
 
@@ -132,14 +132,14 @@ server.on("error", (error: NodeJS.ErrnoException) => {
 
 const startServer = async (): Promise<void> => {
   try {
+    registerDependencies();
+    server.on("request", createApp());
     await connectDatabase();
 
     if (isShuttingDown) {
       await disconnectDatabase();
       return;
     }
-
-    registerDependencies();
 
     server.listen(env.PORT, () => {
       logger.info("Server started successfully", {

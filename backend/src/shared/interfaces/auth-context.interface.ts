@@ -9,6 +9,8 @@ export interface IAuthContext {
 
     sessionId: string;
 
+    securityVersion: number;
+
     role: UserRole;
 
     accountStatus: AccountStatus;

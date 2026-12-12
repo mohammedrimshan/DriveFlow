@@ -287,7 +287,8 @@ export class AuthController {
 
         await useCase.execute(
             req.auth.userId,
-            data
+            data,
+            req.auth.securityVersion
         );
 
         clearAuthCookies(res);

@@ -4,6 +4,8 @@ import {
 } from "mongoose";
 
 import { BaseRepository } from "../../../../infrastructure/database/repositories/base.repository.js";
+import { getMongoSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
+import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 
 import type { LocationType } from "../../../../shared/constants/enums/index.js";
 
@@ -116,6 +118,7 @@ export class LocationRepository
 
   async findByIds(
     ids: string[],
+    context?: ITransactionContext,
   ): Promise<ILocation[]> {
     if (ids.length === 0) {
       return [];
@@ -131,7 +134,7 @@ export class LocationRepository
           $in: objectIds,
         },
       })
-      .exec();
+      .session(getMongoSession(context, this.model.db)).exec();
 
     return documents.map((document) =>
       this.toEntity(document),

@@ -1,4 +1,5 @@
 import type { ISession } from "../entities/session.entity.js";
+import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 
 import type {
   IBaseRepository,
@@ -12,21 +13,27 @@ export type CreateSessionData = Omit<
 export interface ISessionRepository
   extends IBaseRepository<ISession, CreateSessionData> {
 
+  create(data: CreateSessionData, context?: ITransactionContext): Promise<ISession>;
+
   rotateRefreshToken(
     sessionId: string,
     currentTokenHash: string,
     newTokenHash: string,
     expiresAt: Date,
-    now: Date
+    now: Date,
+    expectedSecurityVersion: number,
   ): Promise<boolean>;
 
-  revoke(
+  revokeByRefreshToken(
     sessionId: string,
-    revokedAt: Date
+    userId: string,
+    refreshTokenHash: string,
+    revokedAt: Date,
   ): Promise<void>;
 
   revokeAllByUserId(
     userId: string,
-    revokedAt: Date
+    revokedAt: Date,
+    context: ITransactionContext,
   ): Promise<void>;
 }

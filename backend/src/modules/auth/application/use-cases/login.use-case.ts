@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import type { ITransactionManager } from "../../../../shared/interfaces/transaction-manager.interface.js";
+import { isSecurityVersion } from "../../domain/services/security-version.js";
 
 import {
   AccountStatus,
@@ -45,23 +47,24 @@ export class LoginUseCase {
     private readonly userRepository: IUserRepository,
     private readonly sessionRepository: ISessionRepository,
     private readonly passwordService: IPasswordService,
-    private readonly tokenService: ITokenService
+    private readonly tokenService: ITokenService,
+    private readonly transactions: ITransactionManager,
   ) {}
 
   async execute(
     data: ILoginDTO
   ): Promise<IAuthResponseDTO> {
-    const email = data.email.trim().toLowerCase();
+    const user = data.email === undefined
+      ? await this.userRepository.findByVerifiedStudentPhone(data.phone)
+      : await this.userRepository.findByEmail(data.email.trim().toLowerCase());
 
-    // 1. Find the user
-    const user =
-      await this.userRepository.findByEmail(email);
-
-    if (!user) {
+    if (!user || !isSecurityVersion(user.securityVersion)) {
       throw new UnauthorizedError(
         ErrorMessage.INVALID_CREDENTIALS
       );
     }
+
+    const securityVersion = user.securityVersion;
 
     // 2. Verify the password
     const isPasswordValid =
@@ -110,18 +113,20 @@ export class LoginUseCase {
     // 7. Update last login timestamp
     const lastLoginAt = new Date();
 
-    await this.userRepository.updateLastLogin(
-      user.id,
-      lastLoginAt
-    );
+    await this.transactions.execute(async (context) => {
+      const accountIsCurrent = await this.userRepository.updateLastLogin(
+        user.id, lastLoginAt, securityVersion, context,
+      );
+      if (!accountIsCurrent) throw new UnauthorizedError(ErrorMessage.INVALID_CREDENTIALS);
 
-    // 8. Create the session
-    await this.sessionRepository.create({
-      id: sessionId,
-      userId: user.id,
-      refreshTokenHash,
-      expiresAt: refreshToken.expiresAt,
-      revokedAt: null,
+      await this.sessionRepository.create({
+        id: sessionId,
+        userId: user.id,
+        refreshTokenHash,
+        securityVersion,
+        expiresAt: refreshToken.expiresAt,
+        revokedAt: null,
+      }, context);
     });
 
     // 9. Return safe user information and tokens

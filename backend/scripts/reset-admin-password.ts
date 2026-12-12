@@ -31,6 +31,7 @@ import type { IUserRepository } from "../src/modules/auth/domain/repositories/us
 import type { ISessionRepository } from "../src/modules/auth/domain/repositories/session.repository.interface.js";
 
 import type { IPasswordService } from "../src/modules/auth/domain/services/password.service.interface.js";
+import type { ITransactionManager } from "../src/shared/interfaces/transaction-manager.interface.js";
 
 const resetAdminPassword = async (): Promise<void> => {
   try {
@@ -68,6 +69,8 @@ const resetAdminPassword = async (): Promise<void> => {
         DI_TOKENS.AUTH.PASSWORD_SERVICE,
       );
 
+    const transactions = diContainer.resolve<ITransactionManager>(DI_TOKENS.AUTH.TRANSACTION_MANAGER);
+
     // Find the existing administrator
 
     const admin = await userRepository.findByEmail(email);
@@ -96,27 +99,17 @@ const resetAdminPassword = async (): Promise<void> => {
     const newPasswordHash =
       await passwordService.hash(newPassword);
 
-    // Update the existing password
-
-    const passwordUpdated =
-      await userRepository.updatePasswordHash(
-        admin.id,
-        admin.passwordHash,
-        newPasswordHash,
+    await transactions.execute(async (context) => {
+      const passwordUpdated = await userRepository.updatePasswordHash(
+        admin.id, admin.passwordHash, newPasswordHash, admin.securityVersion, context,
       );
 
-    if (!passwordUpdated) {
-      throw new ConflictError(
-        ErrorMessage.PASSWORD_UPDATE_CONFLICT,
-      );
-    }
+      if (!passwordUpdated) {
+        throw new ConflictError(ErrorMessage.PASSWORD_UPDATE_CONFLICT);
+      }
 
-    // Revoke all existing sessions
-
-    await sessionRepository.revokeAllByUserId(
-      admin.id,
-      new Date(),
-    );
+      await sessionRepository.revokeAllByUserId(admin.id, new Date(), context);
+    });
 
     logger.info(
       SuccessMessage.SUPER_ADMIN_PASSWORD_RESET,

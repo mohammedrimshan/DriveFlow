@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 
 import {
   authMiddleware,
@@ -39,145 +39,157 @@ import {
 
 import adminMasterDataRoutes from "./admin-master-data.routes.js";
 
-const router: Router = Router();
+export function createMasterDataRouter(readAccess: RequestHandler = authMiddleware): Router {
+  const router = Router();
 
-const masterDataController = new MasterDataController();
+  const masterDataController = new MasterDataController();
 
-const locationController = new LocationController();
+  const locationController = new LocationController();
 
-const postalController = new PostalController();
+  const postalController = new PostalController();
 
-// ==============================
-// Admin routes
-// ==============================
+  // ==============================
+  // Admin routes
+  // ==============================
 
-router.use("/admin", adminMasterDataRoutes);
+  router.use("/admin", adminMasterDataRoutes);
 
-// ==============================
-// Authentication for dropdowns
-// ==============================
+  // ==============================
+  // Static dropdown routes
+  // ==============================
 
-router.use(authMiddleware);
+  router.get(
+    "/genders",
+    readAccess,
+    validateRequest({
+      query: emptyQuerySchema,
+    }),
+    masterDataController.getGenders,
+  );
 
-// ==============================
-// Static dropdown routes
-// ==============================
+  router.get(
+    "/blood-groups",
+    readAccess,
+    validateRequest({
+      query: emptyQuerySchema,
+    }),
+    masterDataController.getBloodGroups,
+  );
 
-router.get(
-  "/genders",
-  validateRequest({
-    query: emptyQuerySchema,
-  }),
-  masterDataController.getGenders,
-);
+  router.get(
+    "/relationship-types",
+    readAccess,
+    validateRequest({
+      query: emptyQuerySchema,
+    }),
+    masterDataController.getRelationshipTypes,
+  );
 
-router.get(
-  "/blood-groups",
-  validateRequest({
-    query: emptyQuerySchema,
-  }),
-  masterDataController.getBloodGroups,
-);
+  router.get(
+    "/residence-types",
+    readAccess,
+    validateRequest({
+      query: emptyQuerySchema,
+    }),
+    masterDataController.getResidenceTypes,
+  );
 
-router.get(
-  "/relationship-types",
-  validateRequest({
-    query: emptyQuerySchema,
-  }),
-  masterDataController.getRelationshipTypes,
-);
+  // ==============================
+  // Dynamic dropdown routes
+  // ==============================
 
-router.get(
-  "/residence-types",
-  validateRequest({
-    query: emptyQuerySchema,
-  }),
-  masterDataController.getResidenceTypes,
-);
+  router.get(
+    "/qualifications",
+    readAccess,
+    validateRequest({
+      query: emptyQuerySchema,
+    }),
+    masterDataController.getQualifications,
+  );
 
-// ==============================
-// Dynamic dropdown routes
-// ==============================
+  router.get(
+    "/vehicle-classes",
+    readAccess,
+    validateRequest({
+      query: emptyQuerySchema,
+    }),
+    masterDataController.getVehicleClasses,
+  );
 
-router.get(
-  "/qualifications",
-  validateRequest({
-    query: emptyQuerySchema,
-  }),
-  masterDataController.getQualifications,
-);
+  // ==============================
+  // Geographical routes
+  // ==============================
 
-router.get(
-  "/vehicle-classes",
-  validateRequest({
-    query: emptyQuerySchema,
-  }),
-  masterDataController.getVehicleClasses,
-);
+  router.get(
+    "/countries",
+    readAccess,
+    validateRequest({
+      query: getCountriesQuerySchema,
+    }),
+    locationController.getCountries,
+  );
 
-// ==============================
-// Geographical routes
-// ==============================
+  router.get(
+    "/states",
+    readAccess,
+    validateRequest({
+      query: getStatesQuerySchema,
+    }),
+    locationController.getStates,
+  );
 
-router.get(
-  "/countries",
-  validateRequest({
-    query: getCountriesQuerySchema,
-  }),
-  locationController.getCountries,
-);
+  router.get(
+    "/districts",
+    readAccess,
+    validateRequest({
+      query: getDistrictsQuerySchema,
+    }),
+    locationController.getDistricts,
+  );
 
-router.get(
-  "/states",
-  validateRequest({
-    query: getStatesQuerySchema,
-  }),
-  locationController.getStates,
-);
+  router.get(
+    "/sub-districts",
+    readAccess,
+    validateRequest({
+      query: getSubDistrictsQuerySchema,
+    }),
+    locationController.getSubDistricts,
+  );
 
-router.get(
-  "/districts",
-  validateRequest({
-    query: getDistrictsQuerySchema,
-  }),
-  locationController.getDistricts,
-);
+  router.get(
+    "/villages",
+    readAccess,
+    validateRequest({
+      query: getVillagesQuerySchema,
+    }),
+    locationController.getVillages,
+  );
 
-router.get(
-  "/sub-districts",
-  validateRequest({
-    query: getSubDistrictsQuerySchema,
-  }),
-  locationController.getSubDistricts,
-);
+  router.get(
+    "/towns",
+    readAccess,
+    validateRequest({
+      query: getTownsQuerySchema,
+    }),
+    locationController.getTowns,
+  );
 
-router.get(
-  "/villages",
-  validateRequest({
-    query: getVillagesQuerySchema,
-  }),
-  locationController.getVillages,
-);
+  // ==============================
+  // Postal routes
+  // ==============================
 
-router.get(
-  "/towns",
-  validateRequest({
-    query: getTownsQuerySchema,
-  }),
-  locationController.getTowns,
-);
+  router.get(
+    "/pincode/:pincode",
+    readAccess,
+    validateRequest({
+      params: lookupPincodeParamsSchema,
+      query: emptyQuerySchema,
+    }),
+    postalController.lookupPincode,
+  );
 
-// ==============================
-// Postal routes
-// ==============================
+  router.use(authMiddleware);
+  return router;
+}
 
-router.get(
-  "/pincode/:pincode",
-  validateRequest({
-    params: lookupPincodeParamsSchema,
-    query: emptyQuerySchema,
-  }),
-  postalController.lookupPincode,
-);
-
-export default router;
+export default createMasterDataRouter();

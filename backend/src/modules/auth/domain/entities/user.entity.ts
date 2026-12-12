@@ -7,9 +7,10 @@ import type {
 export interface IUser {
   id: string;
 
-  email: string;
+  email: string | null;
   phone: string | null;
   passwordHash: string;
+  securityVersion: number;
 
   role: UserRole;
   accountStatus: AccountStatus;

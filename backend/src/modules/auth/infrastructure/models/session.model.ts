@@ -4,12 +4,14 @@ import {
   type Model,
   type Types,
 } from "mongoose";
+import { isSecurityVersion } from "../../domain/services/security-version.js";
 
 export interface ISessionModel {
   _id: string;
   userId: Types.ObjectId;
 
   refreshTokenHash: string;
+  securityVersion: number;
 
   expiresAt: Date;
   revokedAt: Date | null;
@@ -34,6 +36,12 @@ const sessionSchema = new Schema<ISessionModel>(
     refreshTokenHash: {
       type: String,
       required: true,
+    },
+
+    securityVersion: {
+      type: Number,
+      required: true,
+      validate: isSecurityVersion,
     },
 
     expiresAt: {

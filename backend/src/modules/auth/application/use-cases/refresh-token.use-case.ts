@@ -28,6 +28,7 @@ import type {
 import {
   AuthResponseMapper,
 } from "../mappers/auth-response.mapper.js";
+import { matchesSecurityVersion } from "../../domain/services/security-version.js";
 
 export class RefreshTokenUseCase {
   constructor(
@@ -119,6 +120,12 @@ export class RefreshTokenUseCase {
       );
     }
 
+    if (!matchesSecurityVersion(session.securityVersion, user.securityVersion)) {
+      throw new AppError(
+        ErrorMessage.SESSION_REVOKED, HttpStatusCode.UNAUTHORIZED, ErrorCode.SESSION_REVOKED,
+      );
+    }
+
     // 10. Generate new access token
     const newAccessToken =
       this.tokenService.generateAccessToken(
@@ -146,7 +153,8 @@ export class RefreshTokenUseCase {
         currentTokenHash,
         newTokenHash,
         newRefreshToken.expiresAt,
-        new Date()
+        new Date(),
+        session.securityVersion,
       );
 
     if (!isRotated) {

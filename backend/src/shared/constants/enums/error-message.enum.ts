@@ -4,7 +4,7 @@ export enum ErrorMessage {
   VALIDATION_FAILED = "Validation failed",
   INVALID_REQUEST = "Invalid request",
 
-  INVALID_CREDENTIALS = "Invalid email or password",
+  INVALID_CREDENTIALS = "Invalid credentials",
   UNAUTHORIZED = "Authentication required",
   FORBIDDEN = "You do not have permission to perform this action",
 
@@ -18,6 +18,7 @@ export enum ErrorMessage {
 
   INVALID_OTP = "Invalid OTP",
   OTP_EXPIRED = "OTP has expired",
+  OTP_CONFLICT = "OTP state changed. Please retry.",
   OTP_NOT_VERIFIED = "Phone number verification is required",
 
   INVALID_DOCUMENT = "Invalid document",
@@ -62,6 +63,8 @@ export enum ErrorMessage {
   ACCOUNT_BLOCKED = "Your account has been blocked",
 
   PROFILE_INCOMPLETE = "Please complete your profile",
+  REGISTRATION_CONFLICT = "Registration could not be completed with the current information",
+  REGISTRATION_CAPTCHA_INVALID = "Registration verification failed",
 
   PROFILE_NOT_APPROVED = "Your profile has not been approved",
 
@@ -120,6 +123,7 @@ INVALID_FIELD_TYPE = "Invalid field type",
 UNEXPECTED_FIELDS = "Request contains unexpected fields",
 
 SUPER_ADMIN_CREDENTIALS_REQUIRED = "Super Admin email and password are required",
+USER_EMAIL_INDEX_REQUIRED = "The approved unique user email index is required",
 
 SUPER_ADMIN_EMAIL_CONFLICT = "Configured Super Admin email belongs to another user role",
 

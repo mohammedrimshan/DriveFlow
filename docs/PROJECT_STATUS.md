@@ -11,23 +11,27 @@
 
 ## Current module
 
-Student Registration and Profile Management is in design. The Authentication module already supports Student account registration. The broader student registration and profile workflow is the scope of the current design phases.
+Student self-registration is implemented through application integration for offline development. The Authentication module also supports legacy Student account registration. Staff-assisted registration, review, and profile change workflows remain outside the current implementation.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Requirements and business rules | Completed |
 | 2 | Existing implementation review | Completed |
-| 3 | Database design and relationships | Next |
-| 4 | API contract design | Pending |
-| 5 | Domain layer | Pending |
-| 6 | Infrastructure layer | Pending |
-| 7 | Application layer | Pending |
-| 8 | Presentation layer | Pending |
-| 9 | Dependency injection and integration | Pending |
-| 10 | Testing and verification | Pending |
+| 3 | Database design and relationships | Completed, approved, and documented |
+| 4 | API Contracts | Routes and policies approved, documentation complete |
+| 5 | Domain Layer | Implemented |
+| 6 | Infrastructure layer | 6A–6D and coordinated Auth integration complete |
+| 7 | OTP, self-registration application layer, and Turnstile infrastructure | 7A–7C approved for offline development |
+| 8 | Presentation layer | Approved for offline development |
+| 9 | Dependency injection and integration | Approved for offline development |
+| 10 | Database migration, testing, and verification | 10A implemented offline, pending approval for database execution |
 | 11 | Documentation and Git workflow | Pending |
 
-Student module implementation begins after approval of the database design and API contracts.
+All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
+
+Phase 8 approved the restricted registration cookie and session scopes, independent OTP results, the resend revision requirement, and contact-verified access to registration Master Data lookups. Phase 9 wires and mounts the approved routes behind `STUDENT_SELF_REGISTRATION_ENABLED` (default `false`). Local development uses explicitly configured mock email and SMS providers. Activation requires configured Turnstile verification. Offline tests use synthetic settings and provider doubles.
+
+Production self-registration remains blocked by the lack of a production SMS provider and a shared atomic CAPTCHA replay guard. Manual address entry uses an explicitly configured local allowlist of supported Indian regions outside Kerala. The rollout region list, the legacy email-only Auth endpoint rollout, and staff-assisted registration require separate decisions. Phase 10A implements guarded migration apply and read-only verification. Database execution is pending separate approval.
 
 ## Future work
 

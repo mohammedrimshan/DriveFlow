@@ -4,6 +4,9 @@ import {
 } from "mongoose";
 
 import { BaseRepository } from "../../../../infrastructure/database/repositories/base.repository.js";
+import { getMongoSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
+import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
+import { isSecurityVersion } from "../../domain/services/security-version.js";
 
 import type { ISession } from "../../domain/entities/session.entity.js";
 
@@ -46,10 +49,22 @@ export class SessionRepository
       userId: new Types.ObjectId(data.userId),
 
       refreshTokenHash: data.refreshTokenHash,
+      securityVersion: data.securityVersion,
 
       expiresAt: data.expiresAt,
       revokedAt: data.revokedAt,
     };
+  }
+
+  override async create(data: CreateSessionData, context?: ITransactionContext): Promise<ISession> {
+    const document = new this.model(this.toPersistence(data));
+    return this.toEntity(await document.save({ session: getMongoSession(context, this.model.db) }));
+  }
+
+  override async findById(id: string): Promise<ISession | null> {
+    const document = await this.model.findById(id)
+      .session(getMongoSession(undefined, this.model.db)).exec();
+    return document !== null && isSecurityVersion(document.securityVersion) ? this.toEntity(document) : null;
   }
 
   async rotateRefreshToken(
@@ -57,12 +72,16 @@ export class SessionRepository
     currentTokenHash: string,
     newTokenHash: string,
     expiresAt: Date,
-    now: Date
+    now: Date,
+    expectedSecurityVersion: number,
   ): Promise<boolean> {
+    if (!isSecurityVersion(expectedSecurityVersion)) return false;
+
     const result = await this.model.updateOne(
       {
         _id: sessionId,
         refreshTokenHash: currentTokenHash,
+        securityVersion: expectedSecurityVersion,
         revokedAt: null,
         expiresAt: {
           $gt: now,
@@ -77,18 +96,22 @@ export class SessionRepository
       {
         runValidators: true,
       }
-    );
+    ).session(getMongoSession(undefined, this.model.db)).exec();
 
     return result.matchedCount === 1;
   }
 
-  async revoke(
+  async revokeByRefreshToken(
     sessionId: string,
-    revokedAt: Date
+    userId: string,
+    refreshTokenHash: string,
+    revokedAt: Date,
   ): Promise<void> {
     await this.model.updateOne(
       {
         _id: sessionId,
+        userId: new Types.ObjectId(userId),
+        refreshTokenHash,
         revokedAt: null,
       },
       {
@@ -96,12 +119,13 @@ export class SessionRepository
           revokedAt,
         },
       }
-    );
+    ).session(getMongoSession(undefined, this.model.db)).exec();
   }
 
   async revokeAllByUserId(
     userId: string,
-    revokedAt: Date
+    revokedAt: Date,
+    context: ITransactionContext,
   ): Promise<void> {
     await this.model.updateMany(
       {
@@ -113,6 +137,6 @@ export class SessionRepository
           revokedAt,
         },
       }
-    );
+    ).session(getMongoSession(context, this.model.db)).exec();
   }
 }

@@ -30,6 +30,7 @@ import type {
 import type {
     ITokenService,
 } from "../modules/auth/domain/services/token.service.interface.js";
+import { matchesSecurityVersion } from "../modules/auth/domain/services/security-version.js";
 
 export const authMiddleware: RequestHandler = async (
     req,
@@ -146,12 +147,20 @@ export const authMiddleware: RequestHandler = async (
             );
         }
 
+        if (!matchesSecurityVersion(session.securityVersion, user.securityVersion)) {
+            throw new AppError(
+                ErrorMessage.SESSION_REVOKED, HttpStatusCode.UNAUTHORIZED, ErrorCode.SESSION_REVOKED,
+            );
+        }
+
         // 10. Attach authentication context
 
         req.auth = {
             userId: user.id,
 
             sessionId: session.id,
+
+            securityVersion: session.securityVersion,
 
             role: user.role,
 

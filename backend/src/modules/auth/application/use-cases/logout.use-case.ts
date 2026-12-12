@@ -55,33 +55,16 @@ export class LogoutUseCase {
       throw error;
     }
 
-    // 3. Retrieve the session
-    const session =
-      await this.sessionRepository.findById(
-        payload.sessionId
-      );
-
-    if (!session || session.revokedAt) {
-      return;
-    }
-
-    // 4. Validate session ownership
-    if (session.userId !== payload.userId) {
-      return;
-    }
-
-    // 5. Validate the current refresh token
+    // Ownership and the current refresh hash are checked in the revocation write.
+    // This also lets a legacy session be revoked without making it eligible for authentication.
     const refreshTokenHash =
       this.tokenService.hashRefreshToken(refreshToken);
 
-    if (session.refreshTokenHash !== refreshTokenHash) {
-      return;
-    }
-
-    // 6. Revoke the session
-    await this.sessionRepository.revoke(
-      session.id,
-      new Date()
+    await this.sessionRepository.revokeByRefreshToken(
+      payload.sessionId,
+      payload.userId,
+      refreshTokenHash,
+      new Date(),
     );
   }
 }

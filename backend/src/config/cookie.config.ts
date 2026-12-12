@@ -12,6 +12,11 @@ const baseCookieOptions: CookieOptions = {
 };
 
 export const COOKIE_CONFIG = {
+    REGISTRATION_DRAFT: {
+        ...baseCookieOptions,
+        path: env.API_PREFIX,
+    },
+
     ACCESS_TOKEN: {
         ...baseCookieOptions,
 
