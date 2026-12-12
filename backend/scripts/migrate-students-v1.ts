@@ -6,6 +6,7 @@ import {
   STUDENTS_MIGRATION_USAGE,
 } from "../src/infrastructure/database/migrations/students-migration-arguments.js";
 import { runStudentsMigration } from "../src/infrastructure/database/migrations/students-migration-runner.js";
+import { StudentsMigrationFailure } from "../src/infrastructure/database/migrations/students-migration-diagnostics.js";
 
 async function main(): Promise<void> {
   let options: ReturnType<typeof parseStudentsMigrationArguments>;
@@ -42,21 +43,37 @@ async function main(): Promise<void> {
     }
 
     const report = await runStudentsMigration(db, options);
-    console.log(JSON.stringify(report, null, 2));
+    // Keep record references and catalog-supplied legacy index names out of terminal logs.
+    const { count } = report.manualReconciliation;
+    const safeRetirement = ({ collection }: { collection: string }) =>
+      collection === "users" ? { collection, name: "email_1" } : { collection };
+    console.log(JSON.stringify({
+      ...report,
+      manualReconciliation: { count },
+      migrationPlan: {
+        ...report.migrationPlan, indexesToRetire: report.migrationPlan.indexesToRetire.map(safeRetirement),
+      },
+      ...("changes" in report && report.changes ? {
+        changes: { ...report.changes, indexesRetired: report.changes.indexesRetired.map(safeRetirement) },
+      } : {}),
+    }, null, 2));
     if (report.blockers.length > 0 ||
       (options.mode !== "dry-run" && !report.dataAndIndexChecksPassed)) {
       process.exitCode = 1;
     }
-  } catch {
-    // Driver errors can include hosts, credentials or identifier values.
-    console.error("Migration stopped. Check target confirmation, replica-set compatibility, permissions and apply prerequisites. Re-run dry-run before resuming after an interrupted apply.");
+  } catch (error) {
+    const failure = error instanceof StudentsMigrationFailure
+      ? error
+      : new StudentsMigrationFailure({ stage: "confirm-target" }, error);
+    console.error(JSON.stringify({ migration: "students-v1", mode: options.mode, ...failure.diagnostic }));
     process.exitCode = 1;
   } finally {
     if (client !== undefined) {
       try {
         await client.close();
-      } catch {
-        console.error("Unable to close the migration client cleanly.");
+      } catch (error) {
+        const failure = new StudentsMigrationFailure({ stage: "close-client" }, error);
+        console.error(JSON.stringify({ migration: "students-v1", mode: options.mode, ...failure.diagnostic }));
         process.exitCode = 1;
       }
     }

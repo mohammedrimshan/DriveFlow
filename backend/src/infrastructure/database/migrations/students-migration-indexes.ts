@@ -16,6 +16,16 @@ export interface IPlannedIndex {
   expireAfterSeconds?: 0;
 }
 
+export function studentsIndexOptions(index: IPlannedIndex): mongo.CreateIndexesOptions {
+  return {
+    commitQuorum: "votingMembers",
+    ...(index.name === undefined ? {} : { name: index.name }),
+    ...(index.unique === undefined ? {} : { unique: index.unique }),
+    ...(index.partialFilterExpression === undefined ? {} : { partialFilterExpression: index.partialFilterExpression }),
+    ...(index.expireAfterSeconds === undefined ? {} : { expireAfterSeconds: index.expireAfterSeconds }),
+  };
+}
+
 // Versioned verification baseline. Importing it does not register Mongoose models.
 const plannedIndexes: readonly IPlannedIndex[] = [
   { collection: "users", name: "uq_users_email", key: { email: 1 }, unique: true, partialFilterExpression: { email: { $type: "string" } } },

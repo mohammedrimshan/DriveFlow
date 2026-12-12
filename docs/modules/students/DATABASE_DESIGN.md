@@ -341,13 +341,27 @@ Use versioned migration scripts with `dry-run`, `apply`, and `verify` modes, wit
 4. Initialize missing Student profiles via idempotent upserts. Use `LEGACY` registration source and nullable registrar attribution when provenance is unknown.
 5. Verify actual stored data and index definitions, confirm the backfill and compatibility results, and run the relevant regressions before enabling new registration functionality.
 
-Prefer forward-fix recovery after incompatible writes or security-sensitive changes. Backup tooling, exact legacy session eligibility, and deployed index compatibility still require verification before a real migration.
+Prefer forward-fix recovery after incompatible writes or security-sensitive changes. Verify backup tooling, legacy session eligibility, and index compatibility for each deployment target.
 
-Before enabling dual delivery, install and verify the channel-aware unique index and retire the obsolete three-key index if present. The old index would still prevent coexistence even after the new index is installed. Retire incompatible live challenges on rollout because v2 digests bind the channel. Dry-run and verify report legacy index presence. Phase 10A implements guarded apply. Database execution still requires separate approval. The design retains ten collections.
+Before enabling dual delivery, install and verify the channel-aware unique index and retire the obsolete three-key index if present. The old index would still prevent coexistence even after the new index is installed. Retire incompatible live challenges on rollout because v2 digests bind the channel. Dry-run and verify report legacy index presence. Each apply requires explicit authorization for the target. The design retains ten collections.
 
 The apply command requires an explicitly selected database and replica set, an authorized maintenance window with other writers stopped, a local backup archive matching its recorded SHA-256 digest, and operator attestation that the backup for that target was successfully test-restored. The command checks the artifact digest. The maintenance window and restore are verified operationally. Run dry-run first with read-only privileges, then run verify after the approved apply.
 
 Legacy sessions without a security version remain unchanged by default and require fresh login. To request preservation, an authorized operator must review credential provenance and supply a protected JSON manifest with top-level `database`, `replicaSet`, and `sessions`. Each entry requires `sessionId`, `userId`, `currentAtIssuanceVerified: true`, and UTC ISO timestamps for `sessionUpdatedAt` and `userUpdatedAt`. Apply checks the exact snapshots, active account status, version-one compatibility, and session expiry and revocation before writing. Existing session versions are never overwritten. Verify reports remaining unversioned or stale sessions separately from blocking inconsistencies.
+
+### Verified development migration
+
+Phases 10A, 10B, 10B.1, and 10C are complete for MongoDB 7.0.14 on replica set `rs0`. The original development database backup was verified by SHA-256 and successfully restored. After fixing undefined index option serialization and adding sanitized failure diagnostics, interrupted migration recovery was tested successfully. Isolated apply and read-only verification passed, and an idempotency run produced zero additional changes. Apply and read-only verification also passed on the original development database.
+
+| Verification item | Result |
+| --- | --- |
+| Collections and indexes | Six new collections and 18 new custom indexes created. The replacement email uniqueness index was verified before retiring `email_1`. |
+| User and profile backfills | Three existing users received `securityVersion`, and one `LEGACY` student profile was created. |
+| Legacy sessions | Six unversioned sessions were left unchanged and require fresh login. |
+| Final development database | 10 collections, 2,143 documents, and 37 indexes. Zero blockers and zero incompatible indexes. |
+| Offline validation | 91 unit tests passed. Backend, scripts, and tests TypeScript checks passed. |
+
+Phase 11 covers backend runtime and API testing. Phase 12 covers frontend implementation and integration. Live OTP delivery and live Turnstile integration remain unverified. A production SMS provider and shared atomic CAPTCHA replay protection remain pending.
 
 ## Step 3.13 — Consolidated V1 scope
 
@@ -357,12 +371,12 @@ Defer email replacement, password recovery, Aadhaar/NPR storage, course manageme
 
 ### Open technical items
 
-- Verify the exact existing session schema and indexes and deployed MongoDB index compatibility.
+- Verify session schema and index compatibility on each remaining deployment target.
 - Define OTP binding digest construction and handoff proof rotation. Select an SMS provider.
 - Establish the controlled Indian state and union territory data for manual addresses.
 - Specify cross-collection concurrency safeguards, the exact transaction context implementation, and in-flight login and refresh protection.
 - Set long-term audit retention and sensitive-data protection.
 - Verify government-specific vehicle eligibility requirements.
-- Confirm backup tooling and legacy session eligibility.
+- Confirm backup tooling and legacy session eligibility for each remaining deployment target.
 - Define secure first-time mobile attachment versus mobile replacement.
 - Resolve production delivery, CAPTCHA integration, and the compatibility policy for the legacy email-only registration endpoint before rollout.

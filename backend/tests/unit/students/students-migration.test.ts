@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { mongo } from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,8 +13,11 @@ import {
   buildUserVersionBackfill, eligibleLegacySession, parseSessionReview,
 } from "../../../src/infrastructure/database/migrations/students-migration-backfill.js";
 import {
-  LIVE_OTP_STATUSES, planStudentsIndexes, STUDENTS_COLLECTIONS,
+  LIVE_OTP_STATUSES, planStudentsIndexes, STUDENTS_COLLECTIONS, studentsIndexOptions, type IPlannedIndex,
 } from "../../../src/infrastructure/database/migrations/students-migration-indexes.js";
+import {
+  runMigrationStage, StudentsMigrationFailure,
+} from "../../../src/infrastructure/database/migrations/students-migration-diagnostics.js";
 import { runStudentsMigration } from "../../../src/infrastructure/database/migrations/students-migration-runner.js";
 import { AccountStatus, RegistrationSource, UserRole } from "../../../src/shared/constants/enums/index.js";
 
@@ -33,7 +37,8 @@ function fixture(settings: {
   invalidUsers?: number;
   wrongReplica?: boolean;
   approvedWithoutProfile?: boolean;
-  interruptIndexBuild?: boolean;
+  interruptIndexBuild?: string;
+  missingAfterCreate?: string;
   versionedSessionWithoutUserVersion?: boolean;
 } = {}) {
   const userId = new mongo.ObjectId();
@@ -81,12 +86,13 @@ function fixture(settings: {
     },
     countDocuments: async () => name === "users" ? 1 : name === "otp_challenges" ? liveOtp : 0,
     createIndex: async (key: mongo.IndexDescriptionInfo["key"], indexOptions: mongo.CreateIndexesOptions) => {
-      if (settings.interruptIndexBuild && indexOptions.name === "uq_otp_live_challenge_channel") {
-        settings.interruptIndexBuild = false;
-        throw new Error("Simulated interrupted index build");
+      if (settings.interruptIndexBuild && indexOptions.name === settings.interruptIndexBuild) {
+        settings.interruptIndexBuild = undefined;
+        throw new mongo.MongoServerError({ code: 67, codeName: "CannotCreateIndex", errmsg: "private driver response" });
       }
       events.push("index:" + indexOptions.name);
       const { name: indexName, unique, partialFilterExpression, expireAfterSeconds } = indexOptions;
+      if (indexName === settings.missingAfterCreate) return;
       indexes.get(name)?.push({ key, name: indexName, unique, partialFilterExpression, expireAfterSeconds });
     },
     dropIndex: async (indexName: string) => {
@@ -131,6 +137,70 @@ function fixture(settings: {
 }
 
 describe("students-v1 migration", () => {
+  it("omits inapplicable options from the installed driver's BSON command", () => {
+    const require = createRequire(import.meta.url);
+    const mongooseRequire = createRequire(require.resolve("mongoose"));
+    const driverLib = dirname(mongooseRequire.resolve("mongodb"));
+    const { CreateIndexesOperation } = require(join(driverLib, "operations/indexes.js")) as {
+      CreateIndexesOperation: {
+        fromIndexSpecification(
+          collection: mongo.Collection, name: string, key: mongo.IndexSpecification,
+          allowUnknownOptions: boolean, indexOptions: mongo.CreateIndexesOptions,
+        ): { buildCommandDocument(): mongo.Document };
+      };
+    };
+    const { OpMsgRequest } = require(join(driverLib, "cmap/commands.js")) as {
+      OpMsgRequest: new (database: string, document: mongo.Document, options: object) => {
+        serializeBson(document: mongo.Document): Uint8Array;
+      };
+    };
+    // Construct and serialize commands locally. The client is never connected.
+    const client = new mongo.MongoClient("mongodb://localhost/driveflow");
+    const wireCommand = (plan: IPlannedIndex, indexOptions: mongo.CreateIndexesOptions) => {
+      const collection = client.db().collection(plan.collection);
+      const operation = CreateIndexesOperation.fromIndexSpecification(
+        collection, plan.collection, plan.key, false, indexOptions,
+      );
+      const command = operation.buildCommandDocument();
+      return mongo.BSON.deserialize(new OpMsgRequest("driveflow", command, {}).serializeBson(command));
+    };
+    const indexes = planStudentsIndexes(new Map()).create;
+    const email = indexes.find(({ name }) => name === "uq_users_email");
+    const ttl = indexes.find(({ name }) => name === "ttl_registration_drafts");
+    const regular = indexes.find(({ name }) => name === "idx_student_profiles_registrar");
+    if (!email || !ttl || !regular) throw new Error("Missing migration index fixture");
+
+    const oldEmail = wireCommand(email, { ...studentsIndexOptions(email), expireAfterSeconds: undefined });
+    expect(oldEmail.indexes[0]).toHaveProperty("expireAfterSeconds", null);
+    const command = wireCommand(email, studentsIndexOptions(email));
+    expect(command.commitQuorum).toBe("votingMembers");
+    expect(command.indexes).toEqual([{
+      key: { email: 1 }, name: "uq_users_email", unique: true, partialFilterExpression: { email: { $type: "string" } },
+    }]);
+    expect(wireCommand(ttl, studentsIndexOptions(ttl)).indexes).toEqual([{
+      key: { purgeAt: 1 }, name: "ttl_registration_drafts", expireAfterSeconds: 0,
+    }]);
+    expect(wireCommand(regular, studentsIndexOptions(regular)).indexes).toEqual([{
+      key: { registeredBy: 1, createdAt: -1 }, name: "idx_student_profiles_registrar",
+    }]);
+  });
+
+  it("keeps driver messages, arbitrary code names, and error causes out of diagnostics", async () => {
+    const operation = { stage: "create-index", collection: "users", index: "uq_users_email" } as const;
+    const raw = "mongodb://user:password@hostname/driveflow record@example.invalid";
+    const error = new mongo.MongoServerError({
+      code: 67, codeName: "PrivateIdentifier", errmsg: raw, keyValue: { email: raw },
+    });
+    const failure = new StudentsMigrationFailure(operation, error);
+    expect(failure.diagnostic).toEqual({ ...operation, code: 67 });
+    expect(JSON.stringify(failure)).not.toContain(raw);
+    expect(JSON.stringify(failure)).not.toContain("PrivateIdentifier");
+    expect(failure.cause).toBeUndefined();
+    await expect(runMigrationStage(operation, () => { throw new Error(raw); })).rejects.toMatchObject({
+      message: "Students migration failed", diagnostic: operation,
+    });
+  });
+
   it("requires exact database and replica confirmation, with apply-only guards", () => {
     expect(options("dry-run")).toEqual({ mode: "dry-run", database: "driveflow", replicaSet: "rs0" });
     expect(() => parseStudentsMigrationArguments(["--mode", "apply", ...target])).toThrow();
@@ -214,7 +284,7 @@ describe("students-v1 migration", () => {
       const apply = (hash: string) => parseStudentsMigrationArguments([
         "--mode", "apply", ...target, ...approvedFlags, "--backup-file", path, "--backup-sha256", hash,
       ]);
-      const f = fixture({ interruptIndexBuild: true });
+      const f = fixture({ interruptIndexBuild: "uq_users_email" });
       await expect(runStudentsMigration(f.db, apply("0".repeat(64)))).rejects.toThrow();
       expect(f.command).not.toHaveBeenCalled();
       expect(f.events).toEqual([]);
@@ -222,10 +292,15 @@ describe("students-v1 migration", () => {
       expect((await runStudentsMigration(blocked.db, apply(backupHash))).applied).toBe(false);
       expect(blocked.events).toEqual([]);
 
-      await expect(runStudentsMigration(f.db, apply(backupHash))).rejects.toThrow("Simulated interrupted index build");
+      await expect(runStudentsMigration(f.db, apply(backupHash))).rejects.toMatchObject({
+        diagnostic: { stage: "create-index", collection: "users", index: "uq_users_email", code: 67, codeName: "CannotCreateIndex" },
+      });
+      expect(STUDENTS_COLLECTIONS.every((name) => f.indexes.has(name))).toBe(true);
+      expect(f.events.some((event) => event.startsWith("index:"))).toBe(false);
       expect(f.indexes.get("users")).toContainEqual(legacyEmail);
       expect(f.indexes.get("otp_challenges")).toContainEqual(legacyOtp);
       expect(f.events.some((event) => event.startsWith("drop:") || event.startsWith("updateMany:"))).toBe(false);
+      expect((await runStudentsMigration(f.db, options("dry-run"))).migrationPlan.collectionsToCreate).toEqual([]);
       const report = await runStudentsMigration(f.db, apply(backupHash));
       expect(report.applied).toBe(true);
       expect(report.dataAndIndexChecksPassed).toBe(true);
@@ -237,10 +312,17 @@ describe("students-v1 migration", () => {
       expect((await runStudentsMigration(f.db, apply(backupHash))).dataAndIndexChecksPassed).toBe(true);
       expect(f.profiles.get(String(f.userId))).toBe(saved);
       expect(f.events.filter((event) => event.startsWith("drop:"))).toEqual(["drop:email_1", "drop:legacy_live_otp"]);
+      expect(f.events.filter((event) => event.startsWith("collection:"))).toHaveLength(STUDENTS_COLLECTIONS.length - 1);
       expect(f.indexes.get("master_data")).toEqual([{ name: "unrelated", key: { code: 1 } }]);
       const before = [...f.events];
       expect((await runStudentsMigration(f.db, options("verify"))).dataAndIndexChecksPassed).toBe(true);
       expect(f.events).toEqual(before);
+
+      const missing = fixture({ missingAfterCreate: "uq_users_email" });
+      await expect(runStudentsMigration(missing.db, apply(backupHash))).rejects.toMatchObject({
+        diagnostic: { stage: "verify-indexes", collection: "users", index: "uq_users_email" },
+      });
+      expect(missing.events.some((event) => event.startsWith("drop:") || event.startsWith("updateMany:"))).toBe(false);
     } finally {
       await rm(join(directory, "backup.archive"), { force: true });
       await rmdir(directory);

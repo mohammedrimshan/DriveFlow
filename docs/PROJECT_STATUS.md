@@ -24,14 +24,24 @@ Student self-registration is implemented through application integration for off
 | 7 | OTP, self-registration application layer, and Turnstile infrastructure | 7A–7C approved for offline development |
 | 8 | Presentation layer | Approved for offline development |
 | 9 | Dependency injection and integration | Approved for offline development |
-| 10 | Database migration, testing, and verification | 10A implemented offline, pending approval for database execution |
-| 11 | Documentation and Git workflow | Pending |
+| 10 | Database migration, testing, and verification | 10A, 10B, 10B.1, and 10C completed |
+| 11 | Backend runtime and API testing | Pending |
+| 12 | Frontend implementation and integration | Pending |
 
 All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
 
 Phase 8 approved the restricted registration cookie and session scopes, independent OTP results, the resend revision requirement, and contact-verified access to registration Master Data lookups. Phase 9 wires and mounts the approved routes behind `STUDENT_SELF_REGISTRATION_ENABLED` (default `false`). Local development uses explicitly configured mock email and SMS providers. Activation requires configured Turnstile verification. Offline tests use synthetic settings and provider doubles.
 
-Production self-registration remains blocked by the lack of a production SMS provider and a shared atomic CAPTCHA replay guard. Manual address entry uses an explicitly configured local allowlist of supported Indian regions outside Kerala. The rollout region list, the legacy email-only Auth endpoint rollout, and staff-assisted registration require separate decisions. Phase 10A implements guarded migration apply and read-only verification. Database execution is pending separate approval.
+### Git Milestone 2 — Students database migration
+
+- Verified backup integrity with SHA-256 and verified restoration of the original development database backup on MongoDB 7.0.14, replica set `rs0`.
+- Fixed undefined MongoDB index option serialization and added sanitized migration failure diagnostics. Interrupted migration recovery was tested successfully.
+- Isolated migration apply and read-only verification passed. An idempotency run produced zero additional changes. Migration apply and read-only verification also passed on the original development database.
+- Created six collections and 18 custom indexes, safely retired `email_1`, backfilled three existing users with `securityVersion`, and created one `LEGACY` student profile. Six unversioned legacy sessions were left unchanged and require fresh login.
+- The final development database contains 10 collections, 2,143 documents, and 37 indexes. Verification reported zero migration blockers and zero incompatible indexes.
+- All 91 offline unit tests and the backend, scripts, and tests TypeScript checks passed during milestone validation.
+
+Live OTP delivery and live Turnstile integration remain unverified. A production SMS provider and shared atomic CAPTCHA replay protection remain pending. Manual address entry uses an explicitly configured local allowlist of supported Indian regions outside Kerala. The rollout region list, the legacy email-only Auth endpoint rollout, and staff-assisted registration require separate decisions. Final student application submission remains disabled until Documents integration.
 
 ## Future work
 
