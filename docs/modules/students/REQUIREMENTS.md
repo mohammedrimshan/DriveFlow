@@ -214,7 +214,9 @@ Auth owns the canonical email and mobile values. Applicant email is the login em
 - Blood group may default to UNKNOWN.
 - Primary mobile number is required for completed registration.
 - Accept Indian 10-digit and +91 mobile formats with spaces and hyphens and normalize them to canonical E.164.
-- Names should support legitimate spaces, hyphens and apostrophes.
+- Names support Unicode letters and combining marks, spaces, apostrophes, and hyphens. First, middle, and last names have a 60-character limit each. The related person's name has a 150-character limit.
+- Place of birth has a 100-character limit. Each identification mark has a 250-character limit. Text limits count Unicode code points after trimming.
+- Optional emergency contacts use the Indian mobile validator and normalize to E.164. Landline remains nullable, with nonblank text required when supplied. The landline dialing format remains undecided.
 - Driving eligibility based on age and vehicle class requires further verification.
 
 Aadhaar/NPR collection and storage are deferred for V1. Any later implementation requires approval of legal necessity, storage, masking, encryption, retention and access policies.
@@ -258,9 +260,10 @@ Residence duration is not automatically copied to the permanent address.
 - Do not permit manual address entry to bypass Kerala geographical validation.
 - PIN code lookup assists address entry but does not automatically establish an LGD geographical relationship.
 - Dependent frontend dropdowns must reset when their parent selection changes.
-- Residence duration months must be between 0 and 11.
+- Each address line has a 150-character limit and each manual geographical name has a 100-character limit. A PIN code must contain six digits and start with 1–9.
+- Residence duration uses non-negative integer years and integer months from 0 to 11. Once date of birth and duration are both saved, changing either checks that duration fits within the student's age in completed UTC calendar months. Account activation repeats this check.
 
-The approved address variants are in the [database design](DATABASE_DESIGN.md#address-entities). Request-level constraints and the supported state and union territory list remain pending.
+The approved address variants are in the [database design](DATABASE_DESIGN.md#address-entities). The supported state and union territory list for rollout remains pending.
 
 ## 8. Class of vehicle selection
 

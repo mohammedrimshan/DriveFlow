@@ -3,10 +3,13 @@ import { z } from "zod";
 import { AddressMode, BloodGroup, ErrorMessage, Gender, LocationType, MasterDataType, RelationType, ResidenceType } from "../../../../shared/constants/enums/index.js";
 import { ValidationError } from "../../../../shared/errors/index.js";
 import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
+import { normalizeIndianMobile } from "../../../../shared/validators/indian-mobile.validator.js";
+import { INDIAN_PINCODE_PATTERN } from "../../../../shared/validators/indian-pincode.validator.js";
 import type { ILocationRepository } from "../../../master-data/domain/repositories/location.repository.interface.js";
 import type { IMasterDataRepository } from "../../../master-data/domain/repositories/master-data.repository.interface.js";
-import type { IStudentAddress, IStudentPresentAddress } from "../../domain/entities/student-address.entity.js";
+import type { IResidenceDuration, IStudentAddress, IStudentPresentAddress } from "../../domain/entities/student-address.entity.js";
 import type { IStudentPersonalDetails } from "../../domain/entities/student-personal-details.entity.js";
+import type { IStudentRegistrationDraft } from "../../domain/entities/student-registration-draft.entity.js";
 import type { StudentRegistrationStep } from "../../domain/repositories/student-profile.repository.interface.js";
 import type { SaveSelfRegistrationStepDTO } from "../dto/self-registration.dto.js";
 
@@ -16,24 +19,45 @@ export interface IManualIndianStatePolicy {
 
 const id = z.string().regex(/^[a-f0-9]{24}$/);
 const text = z.string().trim().min(1);
-const optionalText = text.nullable();
+const fieldLimits = {
+  name: 60, relatedPersonName: 150, placeOfBirth: 100, identificationMark: 250,
+  addressLine: 150, manualLocationName: 100,
+} as const;
+const textWithin = (max: number) => text.refine((value) => [...value].length <= max, ErrorMessage.INVALID_REQUEST);
+const nameWithin = (max: number) => textWithin(max).refine(
+  (value) => /\p{L}/u.test(value) && !/[^\p{L}\p{M} '’‐‑-]/u.test(value),
+  ErrorMessage.INVALID_REQUEST,
+);
+const name = nameWithin(fieldLimits.name);
+const mark = textWithin(fieldLimits.identificationMark).nullable();
+const addressLine = textWithin(fieldLimits.addressLine);
+const manualLocationName = textWithin(fieldLimits.manualLocationName);
 const birthDate = z.iso.date();
+const landline = text.nullable(); // The current contract specifies nullable text and leaves the dialing format open.
+const emergencyContact = z.string().transform((value, context) => {
+  const mobile = normalizeIndianMobile(value);
+  if (mobile !== null) return mobile;
+  context.addIssue({ code: "custom", message: ErrorMessage.INVALID_REQUEST });
+  return z.NEVER;
+}).nullable();
 export const personalDetailsSchema = z.strictObject({
-  firstName: text, middleName: optionalText, lastName: optionalText, relationshipType: z.enum(RelationType),
-  relatedPersonName: text, gender: z.enum(Gender), dateOfBirth: birthDate, placeOfBirth: optionalText,
+  firstName: name, middleName: name.nullable(), lastName: name.nullable(), relationshipType: z.enum(RelationType),
+  relatedPersonName: nameWithin(fieldLimits.relatedPersonName), gender: z.enum(Gender),
+  dateOfBirth: birthDate, placeOfBirth: textWithin(fieldLimits.placeOfBirth).nullable(),
   countryOfBirthId: id, qualificationId: id, bloodGroup: z.enum(BloodGroup),
-  landlineNumber: optionalText, emergencyContactNumber: optionalText,
-  identificationMark1: optionalText, identificationMark2: optionalText,
+  landlineNumber: landline, emergencyContactNumber: emergencyContact,
+  identificationMark1: mark, identificationMark2: mark,
 });
 const addressBase = {
   countryId: id, residenceType: z.enum(ResidenceType),
-  addressLine1: text, addressLine2: optionalText, addressLine3: optionalText,
-  pincode: z.string().length(6).regex(/^[0-9]{6}$/),
+  addressLine1: addressLine, addressLine2: addressLine.nullable(), addressLine3: addressLine.nullable(),
+  pincode: z.string().length(6).regex(INDIAN_PINCODE_PATTERN, ErrorMessage.INVALID_PINCODE),
 };
 const structured = { ...addressBase, mode: z.literal(AddressMode.MASTER_DATA),
   stateId: id, districtId: id, subDistrictId: id, localityId: id };
 const manual = { ...addressBase, mode: z.literal(AddressMode.MANUAL),
-  stateName: text, districtName: text, subDistrictName: text, localityName: text };
+  stateName: manualLocationName, districtName: manualLocationName,
+  subDistrictName: manualLocationName, localityName: manualLocationName };
 const residenceDuration = z.strictObject({ years: z.number().int().nonnegative(), months: z.number().int().min(0).max(11) });
 export const addressSchema = z.discriminatedUnion("mode", [z.strictObject(structured), z.strictObject(manual)]);
 export const presentAddressSchema = z.discriminatedUnion("mode", [
@@ -48,6 +72,19 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   return parsed.data;
 }
 
+type PersonalDetailsInput = Extract<SaveSelfRegistrationStepDTO, { step: "personalDetails" }>["personalDetails"];
+type PermanentAddressInput = Extract<SaveSelfRegistrationStepDTO, { step: "addresses" }>["permanent"];
+type RegistrationSnapshot = Pick<IStudentRegistrationDraft, "personalDetails" | "presentAddress">;
+
+function checkResidenceAge(dateOfBirth: Date, { years, months }: IResidenceDuration, today: Date): void {
+  // Use completed calendar months on the UTC calendar used for stored birth dates.
+  const ageInMonths = (today.getUTCFullYear() - dateOfBirth.getUTCFullYear()) * 12 +
+    today.getUTCMonth() - dateOfBirth.getUTCMonth() - Number(today.getUTCDate() < dateOfBirth.getUTCDate());
+  if (!Number.isFinite(ageInMonths) || years * 12 + months > ageInMonths) {
+    throw new ValidationError(ErrorMessage.INVALID_REQUEST);
+  }
+}
+
 export class SelfRegistrationValidation {
   constructor(
     private readonly locations: Pick<ILocationRepository, "findByIds">,
@@ -55,41 +92,27 @@ export class SelfRegistrationValidation {
     private readonly manualStates: IManualIndianStatePolicy,
   ) {}
 
-  async prepare(input: SaveSelfRegistrationStepDTO, context: ITransactionContext): Promise<StudentRegistrationStep> {
+  async prepare(
+    input: SaveSelfRegistrationStepDTO,
+    draft: RegistrationSnapshot,
+    context: ITransactionContext,
+  ): Promise<StudentRegistrationStep> {
+    const today = new Date();
     switch (input.step) {
       case "personalDetails": {
-        const details = parse(personalDetailsSchema, input.personalDetails);
-        const dateOfBirth = new Date(details.dateOfBirth + "T00:00:00.000Z");
-        if (dateOfBirth.getTime() > Date.now()) throw new ValidationError(ErrorMessage.INVALID_REQUEST);
-        const personalDetails = { ...details, dateOfBirth };
-        await this.checkPersonalReferences(personalDetails, context);
+        const personalDetails = await this.preparePersonalDetails(
+          input.personalDetails, draft.presentAddress?.residenceDuration, today, context,
+        );
         return { step: input.step, personalDetails };
       }
       case "addresses": {
-        const presentAddress = parse(presentAddressSchema, input.presentAddress);
-        let permanentAddress: IStudentAddress;
-        if (input.permanent.sameAsPresentAddress === true) {
-          const { residenceDuration: _duration, ...copy } = presentAddress;
-          permanentAddress = copy;
-        } else if (input.permanent.sameAsPresentAddress === false) {
-          permanentAddress = parse(addressSchema, input.permanent.address);
-        } else {
-          throw new ValidationError(ErrorMessage.INVALID_REQUEST);
-        }
-        await this.checkAddress(presentAddress, context);
-        await this.checkAddress(permanentAddress, context);
-        return { step: input.step, presentAddress, permanentAddress };
+        const addresses = await this.prepareAddresses(
+          input.presentAddress, input.permanent, draft.personalDetails?.dateOfBirth, today, context,
+        );
+        return { step: input.step, ...addresses };
       }
-      case "vehicleClasses": {
-        const selectedVehicleClassIds = parse(vehicles, input.selectedVehicleClassIds);
-        for (const vehicleId of selectedVehicleClassIds) {
-          const item = await this.masterData.findById(vehicleId, context);
-          if (!item?.isActive || item.type !== MasterDataType.VEHICLE_CLASS) {
-            throw new ValidationError(ErrorMessage.INVALID_REQUEST);
-          }
-        }
-        return { step: input.step, selectedVehicleClassIds };
-      }
+      case "vehicleClasses":
+        return { step: input.step, selectedVehicleClassIds: await this.prepareVehicleClasses(input.selectedVehicleClassIds, context) };
       default:
         throw new ValidationError(ErrorMessage.INVALID_REQUEST);
     }
@@ -98,15 +121,65 @@ export class SelfRegistrationValidation {
   async revalidate(profile: {
     personalDetails: IStudentPersonalDetails; presentAddress: IStudentPresentAddress;
     permanentAddress: IStudentAddress; selectedVehicleClassIds: string[];
-  }, context: ITransactionContext): Promise<void> {
+  }, context: ITransactionContext) {
     const { personalDetails, presentAddress, permanentAddress, selectedVehicleClassIds } = profile;
+    if (!Number.isFinite(personalDetails.dateOfBirth.getTime())) throw new ValidationError(ErrorMessage.INVALID_REQUEST);
     const date = personalDetails.dateOfBirth.toISOString();
     if (!date.endsWith("T00:00:00.000Z")) throw new ValidationError(ErrorMessage.INVALID_REQUEST);
-    await this.prepare({ step: "personalDetails", revision: 0, personalDetails: { ...personalDetails, dateOfBirth: date.slice(0, 10) } }, context);
-    await this.prepare({ step: "addresses", revision: 0, presentAddress, permanent: {
-      sameAsPresentAddress: false, address: permanentAddress,
-    } }, context);
-    await this.prepare({ step: "vehicleClasses", revision: 0, selectedVehicleClassIds }, context);
+    const today = new Date();
+    const validatedDetails = await this.preparePersonalDetails(
+      { ...personalDetails, dateOfBirth: date.slice(0, 10) }, undefined, today, context,
+    );
+    const addresses = await this.prepareAddresses(presentAddress, { sameAsPresentAddress: false, address: permanentAddress },
+      validatedDetails.dateOfBirth, today, context);
+    return {
+      personalDetails: validatedDetails,
+      ...addresses,
+      selectedVehicleClassIds: await this.prepareVehicleClasses(selectedVehicleClassIds, context),
+    };
+  }
+
+  private async preparePersonalDetails(
+    input: PersonalDetailsInput, duration: IResidenceDuration | undefined, today: Date, context: ITransactionContext,
+  ): Promise<IStudentPersonalDetails> {
+    const details = parse(personalDetailsSchema, input);
+    const dateOfBirth = new Date(details.dateOfBirth + "T00:00:00.000Z");
+    if (dateOfBirth > today) throw new ValidationError(ErrorMessage.INVALID_REQUEST);
+    if (duration !== undefined) checkResidenceAge(dateOfBirth, parse(residenceDuration, duration), today);
+    const personalDetails = { ...details, dateOfBirth };
+    await this.checkPersonalReferences(personalDetails, context);
+    return personalDetails;
+  }
+
+  private async prepareAddresses(
+    input: IStudentPresentAddress, permanent: PermanentAddressInput, dateOfBirth: Date | undefined,
+    today: Date, context: ITransactionContext,
+  ) {
+    const presentAddress = parse(presentAddressSchema, input);
+    if (dateOfBirth) checkResidenceAge(dateOfBirth, presentAddress.residenceDuration, today);
+    let permanentAddress: IStudentAddress;
+    if (permanent.sameAsPresentAddress === true) {
+      const { residenceDuration: _duration, ...copy } = presentAddress;
+      permanentAddress = copy;
+    } else if (permanent.sameAsPresentAddress === false) {
+      permanentAddress = parse(addressSchema, permanent.address);
+    } else {
+      throw new ValidationError(ErrorMessage.INVALID_REQUEST);
+    }
+    await this.checkAddress(presentAddress, context);
+    await this.checkAddress(permanentAddress, context);
+    return { presentAddress, permanentAddress };
+  }
+
+  private async prepareVehicleClasses(input: string[], context: ITransactionContext): Promise<string[]> {
+    const selectedVehicleClassIds = parse(vehicles, input);
+    for (const vehicleId of selectedVehicleClassIds) {
+      const item = await this.masterData.findById(vehicleId, context);
+      if (!item?.isActive || item.type !== MasterDataType.VEHICLE_CLASS) {
+        throw new ValidationError(ErrorMessage.INVALID_REQUEST);
+      }
+    }
+    return selectedVehicleClassIds;
   }
 
   private async checkPersonalReferences(details: IStudentPersonalDetails, context: ITransactionContext): Promise<void> {

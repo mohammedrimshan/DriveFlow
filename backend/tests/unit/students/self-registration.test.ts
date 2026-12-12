@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGISTRATION_DRAFT_CONFIG } from "../../../src/config/registration-draft.config.js";
 import type { ResolveOtpAuthorization } from "../../../src/modules/otp/application/services/otp-authorization.js";
 import { SelfRegistrationAccessService } from "../../../src/modules/students/application/services/self-registration-access.js";
-import { SelfRegistrationValidation } from "../../../src/modules/students/application/services/self-registration-validation.js";
+import {
+  addressSchema, personalDetailsSchema, presentAddressSchema, SelfRegistrationValidation,
+} from "../../../src/modules/students/application/services/self-registration-validation.js";
 import { ActivateSelfRegistrationUseCase } from "../../../src/modules/students/application/use-cases/activate-self-registration.use-case.js";
 import { CreateSelfRegistrationDraftUseCase } from "../../../src/modules/students/application/use-cases/create-self-registration-draft.use-case.js";
 import { GetSelfRegistrationDraftUseCase } from "../../../src/modules/students/application/use-cases/get-self-registration-draft.use-case.js";
@@ -177,7 +179,7 @@ function fixture() {
   const activation = new ActivateSelfRegistrationUseCase(access, drafts, sessions,
     { async create(data, transaction) {
       expect(transaction).toBe(context);
-      profileWrite();
+      profileWrite(data);
       profiles++;
       return { ...data, id: "profile", createdAt: new Date(), updatedAt: new Date() };
     } },
@@ -210,6 +212,9 @@ function fixture() {
   };
   return { start, verifiedDraft, prepare, get, otp, save, activation, profileWrite,
     counts: () => ({ users, profiles }), snapshot: () => ({ draft, session }),
+    replaceStoredSteps: (steps: Partial<Pick<IStudentRegistrationDraft, "personalDetails" | "presentAddress">>) => {
+      if (draft) draft = { ...draft, ...steps };
+    },
     failProof: () => { failSmsProof = true; },
     changeContactRevision: () => { if (draft) draft = { ...draft, emailVerificationRevision: draft.emailVerificationRevision + 1 }; },
     revoke: () => { if (session) session = { ...session, revokedAt: new Date() }; },
@@ -217,6 +222,62 @@ function fixture() {
 }
 
 afterEach(() => vi.useRealTimers());
+
+describe("self-registration input validation", () => {
+  it.each([
+    ["firstName", 60], ["middleName", 60], ["lastName", 60], ["relatedPersonName", 150],
+    ["placeOfBirth", 100], ["identificationMark1", 250], ["identificationMark2", 250],
+  ] as const)("accepts the %s limit and rejects one character over it", (field, limit) => {
+    expect(personalDetailsSchema.safeParse({ ...details, [field]: "𐐀".repeat(limit) }).success).toBe(true);
+    expect(personalDetailsSchema.safeParse({ ...details, [field]: "𐐀".repeat(limit + 1) }).success).toBe(false);
+  });
+
+  it("accepts Unicode names, preserves nulls, and rejects invalid name characters", () => {
+    const firstName = "അനു O’Neil-Sá D'Souza";
+    expect(personalDetailsSchema.parse({ ...details, firstName })).toMatchObject({ firstName, middleName: null, lastName: null });
+    for (const invalid of ["Name 1", "Name<script>", "Name\nSurname", "—", null, undefined]) {
+      expect(personalDetailsSchema.safeParse({ ...details, firstName: invalid }).success).toBe(false);
+    }
+  });
+
+  it("normalizes emergency mobiles and preserves the separate nullable landline contract", () => {
+    expect(personalDetailsSchema.parse({
+      ...details, emergencyContactNumber: "+91 98765-43210", landlineNumber: " 0484-2345678 ",
+    })).toMatchObject({ emergencyContactNumber: phone, landlineNumber: "0484-2345678" });
+    expect(personalDetailsSchema.parse(details)).toMatchObject({ emergencyContactNumber: null, landlineNumber: null });
+    expect(personalDetailsSchema.safeParse({ ...details, emergencyContactNumber: "0484-2345678" }).success).toBe(false);
+    expect(personalDetailsSchema.safeParse({ ...details, landlineNumber: " " }).success).toBe(false);
+  });
+
+  it.each([
+    ["addressLine1", 150], ["addressLine2", 150], ["addressLine3", 150],
+    ["stateName", 100], ["districtName", 100], ["subDistrictName", 100], ["localityName", 100],
+  ] as const)("shares the %s boundary across present and permanent addresses", (field, limit) => {
+    const { residenceDuration, ...permanentAddress } = address;
+    for (const [schema, input] of [[presentAddressSchema, address], [addressSchema, permanentAddress]] as const) {
+      expect(schema.safeParse({ ...input, [field]: "a".repeat(limit) }).success).toBe(true);
+      expect(schema.safeParse({ ...input, [field]: "a".repeat(limit + 1) }).success).toBe(false);
+    }
+  });
+
+  it("checks PIN ranges and integer duration units", () => {
+    for (const pincode of ["100000", "999999"]) {
+      expect(presentAddressSchema.safeParse({ ...address, pincode }).success).toBe(true);
+    }
+    for (const pincode of ["012345", "12345", "1234567", "12345a"]) {
+      expect(presentAddressSchema.safeParse({ ...address, pincode }).success).toBe(false);
+    }
+    for (const residenceDuration of [{ years: 0, months: 0 }, { years: 2, months: 11 }]) {
+      expect(presentAddressSchema.safeParse({ ...address, residenceDuration }).success).toBe(true);
+    }
+    for (const residenceDuration of [
+      { years: -1, months: 0 }, { years: 0.5, months: 0 }, { years: 0, months: -1 },
+      { years: 0, months: 0.5 }, { years: 0, months: 12 },
+    ]) {
+      expect(presentAddressSchema.safeParse({ ...address, residenceDuration }).success).toBe(false);
+    }
+  });
+});
 
 describe("self-registration application", () => {
   it("creates a hashed restricted session and rejects invalid, revoked and expired credentials", async () => {
@@ -285,6 +346,51 @@ describe("self-registration application", () => {
     expect(f.counts()).toEqual({ users: 1, profiles: 1 });
     expect(f.snapshot().draft).toMatchObject({ status: RegistrationDraftStatus.ACTIVATED, proposedEmail: null, proposedPhone: null });
     await expect(f.activation.execute(credential, input)).rejects.toThrow();
+  });
+
+  it("checks residence duration on either step without requiring a save order", async () => {
+    const f = fixture();
+    const { credential, draft } = await f.verifiedDraft();
+    const saveAddress = (revision: number, years: number, months: number) => f.save.execute(credential, {
+      revision, step: "addresses", presentAddress: { ...address, residenceDuration: { years, months } },
+      permanent: { sameAsPresentAddress: true },
+    });
+    const saveBirthDate = (revision: number, dateOfBirth: string) => f.save.execute(credential, {
+      revision, step: "personalDetails", personalDetails: { ...details, dateOfBirth, emergencyContactNumber: "98765-43210" },
+    });
+    const addressFirst = await saveAddress(draft.revision, 6, 0);
+    await expect(saveBirthDate(addressFirst.revision, "2020-01-02")).rejects.toBeInstanceOf(ValidationError);
+    const exactBirthday = await saveBirthDate(addressFirst.revision, "2020-01-01");
+    expect(exactBirthday.personalDetails?.emergencyContactNumber).toBe(phone);
+    await expect(saveAddress(exactBirthday.revision, 6, 1)).rejects.toBeInstanceOf(ValidationError);
+    await expect(saveBirthDate(exactBirthday.revision, "2020-01-02")).rejects.toBeInstanceOf(ValidationError);
+    expect((await f.get.execute(credential)).revision).toBe(exactBirthday.revision);
+    const shortened = await saveAddress(exactBirthday.revision, 5, 11);
+    await expect(saveBirthDate(shortened.revision, "2020-01-02")).resolves.toMatchObject({
+      personalDetails: { dateOfBirth: "2020-01-02" },
+    });
+  });
+
+  it("rejects a stored over-age residence duration at activation before creating records", async () => {
+    const f = fixture();
+    const { credential, input } = await f.prepare();
+    const { presentAddress } = f.snapshot().draft ?? {};
+    if (!presentAddress) throw new Error("Expected present address");
+    f.replaceStoredSteps({ presentAddress: { ...presentAddress, residenceDuration: { years: 26, months: 0 } } });
+    await expect(f.activation.execute(credential, input)).rejects.toBeInstanceOf(ValidationError);
+    expect(f.counts()).toEqual({ users: 0, profiles: 0 });
+  });
+
+  it("persists revalidated contact normalization when activating a legacy-format draft", async () => {
+    const f = fixture();
+    const { credential, input } = await f.prepare();
+    const { personalDetails } = f.snapshot().draft ?? {};
+    if (!personalDetails) throw new Error("Expected personal details");
+    f.replaceStoredSteps({ personalDetails: { ...personalDetails, emergencyContactNumber: "98765-43210" } });
+    await expect(f.activation.execute(credential, input)).resolves.toEqual({ activated: true, loginRequired: true });
+    expect(f.profileWrite).toHaveBeenCalledWith(expect.objectContaining({
+      personalDetails: expect.objectContaining({ emergencyContactNumber: phone }),
+    }));
   });
 
   it("rolls back account creation on profile failure and rejects CAPTCHA replay", async () => {

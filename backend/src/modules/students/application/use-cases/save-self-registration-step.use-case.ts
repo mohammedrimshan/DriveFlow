@@ -17,7 +17,7 @@ export class SaveSelfRegistrationStepUseCase {
     return this.transactions.execute(async (context) => {
       const accessed = await this.access.load(credential, RegistrationDraftSessionScope.CONTACT_VERIFIED_REGISTRATION, context);
       currentRevision(accessed.draft, input.revision);
-      const step = await this.validation.prepare(input, context);
+      const step = await this.validation.prepare(input, accessed.draft, context);
       await this.access.lock(accessed, context);
       const draft = await this.drafts.updateRegistrationStep({
         id: accessed.draft.id, expectedRevision: input.revision, registrationSessionId: accessed.session.id,

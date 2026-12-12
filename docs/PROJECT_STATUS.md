@@ -11,7 +11,7 @@
 
 ## Current module
 
-Student self-registration is implemented through application integration for offline development. The Authentication module also supports legacy Student account registration. Staff-assisted registration, review, and profile change workflows remain outside the current implementation.
+The Student self-registration backend has passed runtime and API checks through the completed draft at revision 5. End-to-end activation through the frontend and login verification for newly registered students remain pending. The Authentication module also supports legacy Student account registration. Staff-assisted registration, review, and profile change workflows remain outside the current implementation.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
@@ -25,8 +25,8 @@ Student self-registration is implemented through application integration for off
 | 8 | Presentation layer | Approved for offline development |
 | 9 | Dependency injection and integration | Approved for offline development |
 | 10 | Database migration, testing, and verification | 10A, 10B, 10B.1, and 10C completed |
-| 11 | Backend runtime and API testing | Pending |
-| 12 | Frontend implementation and integration | Pending |
+| 11 | Backend runtime and API testing | 11A–11E.2 recorded in Git Milestone 3. Remaining activation checks are listed below. |
+| 12 | Frontend Integration | Next development phase |
 
 All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
 
@@ -41,7 +41,27 @@ Phase 8 approved the restricted registration cookie and session scopes, independ
 - The final development database contains 10 collections, 2,143 documents, and 37 indexes. Verification reported zero migration blockers and zero incompatible indexes.
 - All 91 offline unit tests and the backend, scripts, and tests TypeScript checks passed during milestone validation.
 
-Live OTP delivery and live Turnstile integration remain unverified. A production SMS provider and shared atomic CAPTCHA replay protection remain pending. Manual address entry uses an explicitly configured local allowlist of supported Indian regions outside Kerala. The rollout region list, the legacy email-only Auth endpoint rollout, and staff-assisted registration require separate decisions. Final student application submission remains disabled until Documents integration.
+### Git Milestone 3 — Backend runtime and registration draft verification
+
+| Phase | Verified result |
+| --- | --- |
+| 11A | Backend startup and feature flag checks passed. |
+| 11B | Existing authentication regression checks passed. |
+| 11C | Dual OTP registration passed using mock providers. |
+| 11D | Personal details, structured Kerala addresses, same-as-present address copying, and multiple vehicle class selections persisted successfully. |
+| 11E.1 | Self-registration validation hardening implemented. |
+| 11E.2 | Restricted registration session isolation and anonymous access rejection passed. |
+
+Final registration draft verification passed at revision 5. Milestone validation reported 139 passing automated tests across 12 test files, comprising 111 unit tests and 28 integration tests. Backend, scripts, and test TypeScript checks reported no errors.
+
+### Remaining Students work
+
+- Phase 12 — Frontend Integration is the next development phase.
+- Verify real Turnstile, atomic account activation through the frontend, email and mobile login for newly registered students, replay attempts with old credentials, and the remaining activation security checks.
+- Verify live OTP delivery and implement a production SMS provider and shared atomic CAPTCHA replay protection.
+- Decide the landline format and the compatibility policy for legacy email-only registration.
+- Confirm the rollout region list for manual addresses. Local development uses an explicitly configured allowlist of supported Indian regions outside Kerala.
+- Complete staff-assisted registration, student review, profile change workflows, and other deferred Students features. Final student application submission remains disabled until Documents integration.
 
 ## Future work
 

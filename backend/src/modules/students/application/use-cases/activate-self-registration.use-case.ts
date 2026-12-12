@@ -67,8 +67,7 @@ export class ActivateSelfRegistrationUseCase {
         const accessed = await this.access.load(credential, verifiedScope, context);
         currentRevision(accessed.draft, input.revision);
         if (activationBinding(accessed) !== expectedBinding) throw registrationConflict();
-        const details = completeDetails(accessed.draft);
-        await this.validation.revalidate(details, context);
+        const details = await this.validation.revalidate(completeDetails(accessed.draft), context);
         await this.access.lock(accessed, context);
         if (!await this.users.registrationContactsAvailable(accessed.email, accessed.phone, context)) {
           throw registrationConflict();
