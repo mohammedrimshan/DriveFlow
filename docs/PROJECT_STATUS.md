@@ -26,7 +26,7 @@ The Student self-registration backend has passed runtime and API checks through 
 | 9 | Dependency injection and integration | Approved for offline development |
 | 10 | Database migration, testing, and verification | 10A, 10B, 10B.1, and 10C completed |
 | 11 | Backend runtime and API testing | 11A–11E.2 recorded in Git Milestone 3. Remaining activation checks are listed below. |
-| 12 | Frontend Integration | VAHAN public pages and performance optimization verified. State and backend integration are pending. |
+| 12 | Frontend Integration | VAHAN public pages, Cloudinary, Redux, and HTTP foundation verified. RTK Query implemented with independent verification pending. Backend integration is pending. |
 
 All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
 
@@ -56,23 +56,36 @@ Final registration draft verification passed at revision 5. Milestone validation
 
 ### Frontend foundation and VAHAN migration
 
-The frontend uses React, strict TypeScript, Vite, pnpm, Tailwind CSS v4, and shadcn/ui. Features use kebab-case filenames and share design primitives through `src/shared/`. The VAHAN landing and sign-in pages were migrated from the Claude reference. Their public theme is scoped independently of future ERP dashboard themes. [Frontend setup](../frontend/README.md)
+The frontend uses React, strict TypeScript, Vite, pnpm, Tailwind CSS v4, and shadcn/ui. Features use kebab-case filenames and share design primitives through `src/shared/`. The VAHAN landing and sign-in pages were migrated from the Claude reference. The fixed VAHAN theme is a permanent project decision for public, student, staff, and admin interfaces. Theme switching and persistence are out of scope. [Frontend setup](../frontend/README.md)
 
-Route-based code splitting separates landing and sign-in. Motion uses `LazyMotion`, and Lottie loads on demand with a static poster for reduced motion. DriveFlow uses an original lane animation because the reference asset's licence could not be verified. The runtime logo is lossless WebP with verified decoded pixel equivalence, and the original PNG is retained.
+Route-based code splitting separates landing and sign-in. Motion uses `LazyMotion` and respects reduced-motion preferences. The sign-in Lottie lane loads on demand and shows a static poster for reduced motion. DriveFlow uses an original lane animation because the reference asset's licence could not be verified. The runtime logo is lossless WebP with verified decoded pixel equivalence, and the original PNG is retained.
 
 Entry JavaScript fell from **738.96 kB to 378.60 kB**, and its gzipped size fell from **234.12 kB to 127.21 kB**. Independent terminal verification passed TypeScript, ESLint, production build, frozen install, and dependency audit. The audit reported no known dependency vulnerabilities. Production latency remains unmeasured.
 
+### Public media and Redux
+
+Phase 4.1 is complete and approved. The public Cloudinary foundation delivers the responsive BMW landing hero with eager, high-priority loading and a dark fallback. It uses versioned URLs and browser format negotiation. Branding and the sign-in animation remain local.
+
+Phase 4.2 is independently verified with `@reduxjs/toolkit@2.16.0` and `react-redux@9.3.1`. The store, typed hooks, and application provider passed verification. The Phase 4.4 baseline measured **385.87 kB** for entry JavaScript and **130.02 kB** gzipped.
+
 ### Upcoming frontend implementation
 
-Authentication, registration, and password recovery remain unintegrated. RTK Query replaces the earlier TanStack Query plan.
+Phase 4.5A implements the HTTP session-boundary correction and Phase 4.5B independently verified all 27 HTTP tests. The original stale-success regression now passes. The offline suite also covers refresh-disabled reads, protected mutations, replays, stale failures, confirmed expiration and logout. Phase 4.5C RTK Query integration is independently verified.
 
-1. Redux Toolkit store and typed custom hooks.
-2. Theme state management.
-3. Axios clients and interceptors.
-4. RTK Query with a custom Axios base query.
-5. Backend authentication integration.
-6. Protected routes and role-based layouts.
-7. Student self-registration.
+Authentication, registration, and password recovery remain unintegrated. Redux Toolkit serves shared client state. Phase 4.5C provides independent normal and registration RTK Query slices with guarded Axios base queries, generation-based cache isolation, expiration cleanup and serialized transition helpers. Credential-bearing mutations will use ephemeral guarded Axios services outside Redux. The retained HTTP and RTK Query tests can be rerun from the frontend directory as documented in the README.
+
+1. Independently verify and approve Phase 4.6.
+2. Record Frontend Git Milestone 2 after approval.
+3. Prepare live authentication verification.
+4. Integrate backend authentication.
+5. Implement protected routes and role-based layouts.
+6. Integrate student self-registration.
+
+Live verification remains scheduled for Phase 5.1 (authentication, CORS, and HttpOnly cookies), Phase 5.2 (refresh rotation, concurrent requests, logout, cookie races, and cache lifecycle), Phase 5.3 (cross-tab coordination and session hardening), and Phase 7 (restricted registration cookie and cache isolation).
+
+Phase 4.5C implementation verification passed 27 HTTP and 14 RTK Query tests. TypeScript, ESLint, production build, frozen install, dependency audit and whitespace checks passed. The public browser verification recorded zero API requests without API configuration. The build measured 535.37 kB entry JavaScript and 180.53 kB gzipped. Vite reported a chunk size warning at the existing 500 kB threshold.
+
+Phase 4.6 implements on-demand Axios transport loading while preserving the synchronous Redux store and session coordination. Entry JavaScript measured 470.38 kB (157.30 kB gzipped), below the existing warning threshold. The implementation passed all 41 existing tests and one additional cold-client cancellation and generation regression. TypeScript, ESLint, production build, frozen install and audit passed. Desktop and mobile browser checks confirmed public routes load with zero API requests and approximately 23 kB less transferred JavaScript per route. Independent verification and approval are pending.
 
 ### Remaining Students work
 

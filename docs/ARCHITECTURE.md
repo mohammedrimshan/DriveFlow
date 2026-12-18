@@ -54,20 +54,47 @@ Vitest runs in Node.js. Unit tests cover JWT and password services, test configu
 
 The frontend uses React, strict TypeScript, Vite, pnpm, Tailwind CSS v4, and shadcn/ui with Radix. It follows a feature-based structure, with kebab-case filenames and PascalCase component names. The app layer composes routes, feature folders own page behavior, and shared folders contain reusable components, animations, and constants. [Frontend setup and layout](../frontend/README.md)
 
-The VAHAN landing and sign-in pages were migrated from the Claude reference. The public pages use scoped theme tokens independent of future ERP dashboard themes. React lazy loading splits the routes, and Motion uses `LazyMotion`. The Lottie lane loads when visible and uses a static poster for reduced motion. Its animation was authored for DriveFlow because the reference asset's licence could not be verified. The runtime logo uses lossless WebP with verified decoded pixel equivalence and retains the original PNG in source.
+The VAHAN landing and sign-in pages were migrated from the Claude reference. The fixed VAHAN theme is a permanent design decision for the public site and future student, staff, and admin interfaces. The current public styles are scoped to the public pages. The design uses a single palette across interfaces, with theme switching and persistence out of scope. React lazy loading splits the routes, and Motion uses `LazyMotion` and respects reduced-motion preferences. The sign-in Lottie lane loads when visible and uses a static poster for reduced motion. Its animation was authored for DriveFlow because the reference asset's licence could not be verified. The runtime logo uses lossless WebP with verified decoded pixel equivalence and retains the original PNG in source.
 
-The optimized entry bundle is **378.60 kB**, down from **738.96 kB**. The gzipped entry is **127.21 kB**, down from **234.12 kB**. TypeScript, ESLint, the production build, frozen install, and audit passed in independent verification. The audit reported no known dependency vulnerabilities. Production latency remains unmeasured.
+The independently verified optimization baseline was **378.60 kB** for entry JavaScript and **127.21 kB** gzipped, down from **738.96 kB** and **234.12 kB** respectively. Production latency remains unmeasured.
+
+### Phase 4.1 — Public media delivery
+
+The completed Cloudinary foundation uses a public cloud name, versioned image IDs, and a shared URL builder and responsive image component. Source dimensions cap the responsive width candidates. Cloudinary negotiates the format and optimizes quality. The VAHAN BMW hero loads eagerly with high fetch priority and a dark fallback for missing configuration or delivery failure. Logos and the sign-in animation remain local. Uploads and private media are outside this foundation. [Cloudinary image component](../frontend/src/shared/components/media/cloudinary-image.tsx)
+
+### Phase 4.2 — Shared client state
+
+The Redux foundation is implemented with `@reduxjs/toolkit@2.16.0` and `react-redux@9.3.1`. `AppProvider` composes the Redux provider under React StrictMode. The store registers both RTK Query reducers and middleware, retains default middleware, and enables Redux DevTools in development. Typed hooks expose dispatch, selection, and store access. Redux Toolkit is reserved for genuine shared client state. React Hook Form owns form state and React components own local interactions. Independent Redux foundation verification passed. [Store](../frontend/src/app/store/store.ts) · [Typed hooks](../frontend/src/app/store/hooks.ts)
 
 ## Planned frontend architecture
 
-Frontend authentication, student registration, and password recovery still await integration. Redux Toolkit will manage global client state and theme preferences. RTK Query replaces the earlier TanStack Query plan for server state and caching. The Axios transport and interceptor layer will also serve RTK Query through a custom Axios base query.
+### Phase 4.5A HTTP session boundary
 
-1. Redux Toolkit store and typed custom hooks.
-2. Theme state management.
-3. Axios clients and interceptors.
-4. RTK Query with a custom Axios base query.
-5. Backend authentication integration.
-6. Protected routes and role-based layouts.
-7. Student self-registration.
+The Auth interceptor now captures session ownership before dispatch for protected reads and mutations, including requests with refresh disabled. Successful responses and backend errors from an obsolete or expired session are rejected with a normalized session-changed error. A replay retains the original ownership. Known public routes and login, logout, and refresh have separate contracts. Automatic replay is limited to explicitly opted-in protected reads. The stale-success regression and transition coverage are included in the offline HTTP suite. Phase 4.5A and independent verification in Phase 4.5B are approved (27 HTTP tests passed).
+
+Future login, logout, and account replacement must use the serialized session transition function. It blocks protected requests and drains refresh before cookie writes. A browser can still process a stale response's cookie headers. Live cookie rotation, logout races, and cross-tab coordination remain scheduled for Phase 5.
+
+### Phase 4.5C RTK Query foundation
+
+`baseApi` and `registrationApi` use independent reducer paths, middleware, tags, guarded Axios clients, and cache generations. Production endpoint definitions start empty. Features use `injectEndpoints` and explicitly opt protected reads into refresh. The shared base query validates success envelopes and returns serializable status, message and data, using null for absent data and message on HTTP 204. Feature code validates payload-specific schemas. Normal caches retain unused entries for 60 seconds and registration caches for zero seconds. Refetch on focus and reconnect, polling, persistence and automatic network retries are disabled by default. Future list tags should use stable list IDs and entity tags should use canonical IDs to target mutation invalidations.
+
+The store observes confirmed account expiration and authentication transitions. It blocks the affected cache, advances the generation, aborts pending work and resets only that slice. Future authentication calls use `runAccountCacheTransition` to drain refresh and reopen only after a successful authenticated transition. Logout leaves account queries blocked. `runRegistrationCacheTransition` independently serializes draft changes and reopens the cache only for an active draft. Reset and generation checks protect late successes and failures. Future protected layouts must unmount or skip queries during changes and render current-generation data, including using `currentData` for argument changes.
+
+Credential-bearing operations must use ephemeral guarded Axios services outside RTK Query, including passwords, OTPs and CAPTCHA tokens. They must never be passed as Redux action arguments or persisted. After completion, invalidate or retrieve safe server-owned data. Limit student data in cache to fields needed by the active workflow and clear it on session change. Development DevTools may inspect Redux actions and cached personal data, so use synthetic data during development. Production DevTools remain disabled. Phase 4.5C is independently verified.
+
+### Phase 4.6 bundle optimization
+
+The Redux provider, both API reducers and middleware, and the shared authentication session coordinator initialize synchronously. The Axios clients load on demand at the base-query transport boundary. Refresh has a lazily loaded client with the same guarded configuration. Cache generation and cancellation are checked before and after client loading, and obsolete requests are discarded before transport. Error normalization is loaded when needed. The landing and login routes retain their existing lazy boundaries and Lottie remains viewport-triggered.
+
+The production entry decreased from 535.37 kB to 470.38 kB in the implementation comparison. Local cold-load browser measurements with gzip enabled showed approximately 23 kB less transferred JavaScript per public route at 390 px and 1440 px. The initial request count stayed the same. RTK Query itself remains eagerly initialized to preserve store and session lifecycle behavior.
+
+Frontend authentication, student registration, and password recovery still await integration. RTK Query replaces the earlier TanStack Query plan and owns server state and caching, including authenticated account data and registration drafts. The guarded Axios transport serves RTK Query through a custom base query.
+
+1. Independently verify and approve Phase 4.6.
+2. Record Frontend Git Milestone 2 after approval.
+3. Prepare live authentication verification.
+4. Integrate backend authentication.
+5. Implement protected routes and role-based layouts.
+6. Integrate student self-registration.
 
 Future business modules and production deployment are tracked in [project status](PROJECT_STATUS.md). Their deployment topology remains to be defined.

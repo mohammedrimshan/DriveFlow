@@ -6,3 +6,14 @@ export const VALIDATION = {
 } as const;
 
 export const LOGIN_UNAVAILABLE = "Sign-in is not available yet.";
+
+export const API_ERROR_MESSAGES = {
+  http: "The API could not complete the request.",
+  network: "Could not reach the API. Try again.",
+  timeout: "The API took too long to respond. Try again.",
+  cancelled: "The request was cancelled.",
+  configuration: "The API configuration or request destination is invalid.",
+  unexpected: "An unexpected API error occurred.",
+  malformedResponse: "The API returned an invalid response.",
+  sessionChanged: "The account session changed before the request could complete.",
+} as const;
