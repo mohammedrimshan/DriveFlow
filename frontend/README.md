@@ -175,10 +175,12 @@ Recommended candidates for a separately approved optimization phase:
 - Assess whether the RTK Query React adapter generates unused code in the current phase, since current identity uses dispatch and selectors. Any change must preserve both independent API reducers, middleware, cancellation, cache ownership, typed hooks and planned feature-query integration. Redux and React runtime sizes are largely shared startup costs. Potential savings require measurement.
 - Retain lazy dashboard, Axios and Lottie boundaries. Inspect initial identity schema and transport work for opportunities without weakening response validation or session coordination. A real browser cold/warm cache comparison should include requests, transferred bytes, parse/execute cost, visual metrics and authentication restoration latency.
 
-A separate optimization phase is justified before substantial additional frontend modules grow the bundle. No optimization implementation, dependencies or application code changed during Phase 6.7.
+A separate optimization phase is justified before substantial additional frontend modules grow the bundle. No optimization implementation, dependencies or application code changed during Phase 6.7. The latest verified entry is 483.62 kB (161.42 kB gzipped), and optimization remains deferred until separately approved.
 
-1. Review and approve Phase 6.7 and Git Milestone 4.
-2. Consider a separately approved optimization phase.
-3. Begin Phase 7 student self-registration integration after approval.
+### Post-merge status
+
+Frontend Phase 6 (6.1–6.7) and Git Milestone 4 are complete and merged into `develop` through PR #6 at commit `2e913a252b40d333ab6a246d9f88095ee9195ec4`. The developer completed post-merge verification on December 19, 2026. Frontend regression tests passed 120/120, backend unit tests passed 126/126 and backend integration tests passed 42/42, totaling 288/288. Frontend TypeScript, ESLint and production build and all backend TypeScript checks and production build passed. The development backend ran on port 5000 after resolving a `NODE_ENV` issue through PowerShell configuration without source changes. The developer confirmed `GET /api/v1/health` returned HTTP 200 with `success=true`, `server=UP`, and `database=CONNECTED`. Git verification at that baseline recorded a clean working tree, passing whitespace check and synchronized local and remote `develop` with 0 commits ahead or behind. See the [post-merge verification record](../docs/PROJECT_STATUS.md#git-milestone-4--post-merge-verification).
+
+Phase 7 — Student Self-Registration Frontend — is pending approval. Production student registration must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy registration compatibility decision and remaining rollout security checks are resolved. All previously recorded authentication, registration and production limitations remain open.
 
 RTK Query replaces the earlier TanStack Query plan and owns server state and API caching. Redux Toolkit serves shared client state. [Project status](../docs/PROJECT_STATUS.md) · [Architecture](../docs/ARCHITECTURE.md)

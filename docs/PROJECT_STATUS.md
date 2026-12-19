@@ -26,7 +26,7 @@ The Student self-registration backend has passed runtime and API checks through 
 | 9 | Dependency injection and integration | Approved for offline development |
 | 10 | Database migration, testing, and verification | 10A, 10B, 10B.1, and 10C completed |
 | 11 | Backend runtime and API testing | 11A–11E.2 recorded in Git Milestone 3. Remaining activation checks are listed below. |
-| 12 | Frontend Integration | VAHAN foundation, normal authentication, protected routes, role layouts and login/logout navigation are implemented. Phases 6.1–6.6 are approved. Phase 6.7 documentation and final review are complete, pending approval for Git Milestone 4. Student self-registration integration remains pending. |
+| 12 | Frontend Integration | VAHAN foundation, normal authentication, protected routes, role layouts and login/logout navigation are implemented. Frontend Phase 6 (6.1–6.7) is complete and merged through PR #6. Frontend Phase 7 — Student Self-Registration Frontend — remains pending. |
 
 All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
 
@@ -74,9 +74,9 @@ Phase 4.5A implements the HTTP session-boundary correction and Phase 4.5B indepe
 
 Phase 5.1 implements login and current-user confirmation. Registration and password recovery remain unintegrated. Redux Toolkit serves shared client state. Phase 4.5C provides independent normal and registration RTK Query slices with guarded Axios base queries, generation-based cache isolation, expiration cleanup and serialized transition helpers. Credential-bearing operations use ephemeral guarded Axios services outside Redux. The retained regression commands are documented in the README.
 
-1. Review and approve Phase 6.7 and Git Milestone 4.
-2. Consider a separately approved frontend bundle optimization phase.
-3. Integrate student self-registration in Phase 7 after approval.
+1. Complete manual review and approval of the post-merge documentation update.
+2. Begin Phase 7 — Student Self-Registration Frontend — only after approval.
+3. Retain frontend bundle optimization as a separate deferred task requiring approval.
 
 Remaining live verification includes the specific Phase 5.3 and Phase 6 limitations below and Phase 7 restricted registration cookie and cache isolation. Super Admin login has been verified in Phase 6.6. Live verified-mobile sign-in remains deferred.
 
@@ -128,7 +128,7 @@ Remaining authentication limitations and deferred verification:
 
 ### Phase 6.7 final frontend routing verification
 
-Phases 6.1 through 6.6 are approved. The frontend implements centralized route policies and exhaustive dashboard mapping for Student, Staff and Super Admin accounts. AuthGuard, GuestOnlyGuard and RoleGuard enforce public, guest-only and protected route boundaries through the existing lifecycle and RTK Query identity. Registered intended-route identifiers are allowlisted and role checked. Role layouts use an account-generation-keyed dashboard shell, accessible responsive drawer, actual account information, and lazy-loaded dashboard pages. Authentication navigation uses replace transitions and clears consumed intended state. Cross-tab account changes re-evaluate route authorization, while ordinary refresh preserves layout state. The fixed VAHAN theme and separate registration session remain in place. Backend authorization continues to enforce API access independently of the frontend guards.
+Phases 6.1 through 6.7 are complete, approved and merged. The frontend implements centralized route policies and exhaustive dashboard mapping for Student, Staff and Super Admin accounts. AuthGuard, GuestOnlyGuard and RoleGuard enforce public, guest-only and protected route boundaries through the existing lifecycle and RTK Query identity. Registered intended-route identifiers are allowlisted and role checked. Role layouts use an account-generation-keyed dashboard shell, accessible responsive drawer, actual account information, and lazy-loaded dashboard pages. Authentication navigation uses replace transitions and clears consumed intended state. Cross-tab account changes re-evaluate route authorization, while ordinary refresh preserves layout state. The fixed VAHAN theme and separate registration session remain in place. Backend authorization continues to enforce API access independently of the frontend guards.
 
 | Verification | Developer-confirmed result | Phase 6.7 Codex rerun |
 | --- | --- | --- |
@@ -169,7 +169,29 @@ Verification limitations:
 
 The final production build reproduced the previous measurements of 483.62 kB entry JavaScript (161.40 kB gzipped), 47.54 kB login (16.97 kB gzipped), 85.72 kB authentication lifecycle (25.04 kB gzipped), 34.77 kB dashboard shell (12.17 kB gzipped) and 46.83 kB CSS (9.10 kB gzipped). The entry exceeds the preferred 450 kB target by 33.62 kB and remains below the 500 kB chunk warning threshold. Local build sizes do not establish production latency or responsiveness. The in-memory module review supports a separate optimization phase, with Motion's eager features and class-merging/UI import boundaries as initial candidates. Both RTK Query cache boundaries and session security must be preserved. See the [frontend bundle review](../frontend/README.md#phase-67-bundle-review) for estimates and risks.
 
-Phase 6.7 is complete within its documentation and review scope. The current frontend navigation milestone is ready for Git Milestone 4 approval. Phase 7 implementation has not begun.
+### Git Milestone 4 — post-merge verification
+
+Git Milestone 4 and frontend Phase 6 are complete. PR #6 merged into `develop` at commit `2e913a252b40d333ab6a246d9f88095ee9195ec4`. The developer completed post-merge verification on December 19, 2026, and confirmed that local and remote `develop` were synchronized.
+
+| Post-merge verification | Developer-confirmed result |
+| --- | --- |
+| Backend unit tests | 126/126 passed |
+| Backend integration tests | 42/42 passed |
+| Frontend regression tests | 120/120 passed |
+| Total regression tests | 288/288 passed |
+| All backend TypeScript checks and production build | Passed |
+| Frontend TypeScript, ESLint and production build | Passed |
+| Backend development server startup and MongoDB connection | Passed, server running on port 5000 |
+| Health endpoint HTTP verification | Passed, `GET /api/v1/health` returned HTTP 200 with `success=true`, `server=UP`, and `database=CONNECTED` |
+| Git working tree at completion of post-merge verification | Clean |
+| Git whitespace check | Passed |
+| Local/remote `develop` divergence | 0 ahead, 0 behind |
+
+The development startup issue involving `NODE_ENV` was resolved through PowerShell environment configuration without source-code changes. The regression, runtime, health and Git results describe the developer-confirmed post-merge baseline. This documentation update introduces documentation-only working-tree changes for manual review. The latest verified entry bundle is 483.62 kB (161.42 kB gzipped). Bundle optimization remains deferred, with the preferred 450 kB target and 500 kB warning threshold unchanged.
+
+Phase 7 — Student Self-Registration Frontend — is the next pending implementation phase and requires approval. The production registration feature must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy email-only registration compatibility decision and remaining rollout security checks are resolved.
+
+Pre-merge review findings remain open within their respective scopes. Production rate limiting and reverse-proxy IP handling require verification. Mixed normal and restricted session cookies require live Master Data access testing because normal access-cookie precedence may reject a valid registration session. Persistence PIN code validation alignment, consistent Auth dependency injection and future `If-Match` CORS compatibility remain non-blocking follow-up work. The previous security and production verification limitations continue to apply.
 
 ### Remaining Students work
 

@@ -138,7 +138,7 @@ Remaining verification and limitations:
 
 ### Phase 6 protected routes and role layouts
 
-Phases 6.1 through 6.6 are approved. Route identifiers and paths are centralized in `shared/constants/routes.ts`, with an exhaustive role-to-dashboard map and reusable public, guest-only and role authorization policies in `shared/config/route-authorization.ts`. Account roles and statuses are shared between authorization and the Auth response schema. [Route policies](../frontend/src/shared/config/route-authorization.ts) · [Application routing](../frontend/src/app/router/app-routes.tsx)
+Phases 6.1 through 6.7 are complete, approved and merged into `develop` through PR #6. Route identifiers and paths are centralized in `shared/constants/routes.ts`, with an exhaustive role-to-dashboard map and reusable public, guest-only and role authorization policies in `shared/config/route-authorization.ts`. Account roles and statuses are shared between authorization and the Auth response schema. [Route policies](../frontend/src/shared/config/route-authorization.ts) · [Application routing](../frontend/src/app/router/app-routes.tsx)
 
 | Route | Access |
 | --- | --- |
@@ -163,8 +163,10 @@ The production build reproduced the independently verified entry size of 483.62 
 
 An in-memory bundle review with dotenv loading disabled and no output files written attributed approximately 83.8 kB of minified entry bytes to Motion-related packages and 26.0 kB to `cn`. React DOM accounted for approximately 206.5 kB, Redux Toolkit 61.5 kB and React Router 38.3 kB. These source-map allocations estimate code contribution and do not predict removable bytes or compressed savings. A separate optimization phase is justified to evaluate public-route-scoped Motion features, class-merging and eager UI import boundaries, and the RTK Query React adapter's cost while retaining both API slices. Measure route-specific cold loading and responsiveness before and after changes. The full recommended review and its risks are in [frontend/README.md](../frontend/README.md#phase-67-bundle-review). No optimization changes were made during Phase 6.7.
 
-1. Obtain approval for Phase 6.7 and Git Milestone 4.
-2. Consider a separately approved performance optimization phase.
-3. Begin Phase 7 student self-registration integration only after approval.
+### Post-merge baseline and pending frontend work
+
+Git Milestone 4 merged through PR #6 at commit `2e913a252b40d333ab6a246d9f88095ee9195ec4`. Developer-confirmed post-merge verification was completed on December 19, 2026. Results were 126/126 backend unit tests, 42/42 backend integration tests and 120/120 frontend regression tests, totaling 288/288. All backend TypeScript checks and production build and frontend TypeScript, ESLint and production build passed. The development server ran on port 5000 after resolving a `NODE_ENV` startup issue through PowerShell configuration without source changes. The developer confirmed `GET /api/v1/health` returned HTTP 200 with `success=true`, `server=UP`, and `database=CONNECTED`. Git verification recorded a clean working tree, passing whitespace check and synchronized `develop` with 0 commits ahead or behind its remote. These results describe the baseline before the documentation update. See the [post-merge verification record](PROJECT_STATUS.md#git-milestone-4--post-merge-verification) for details.
+
+The latest verified entry bundle is 483.62 kB (161.42 kB gzipped). The separate bundle optimization task remains deferred. Phase 7 — Student Self-Registration Frontend — is pending approval. Production registration must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy registration compatibility decision and remaining rollout security checks are resolved. Existing authentication, registration and production deployment limitations still apply.
 
 Future business modules and production deployment are tracked in [project status](PROJECT_STATUS.md). Their deployment topology remains to be defined.
