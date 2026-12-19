@@ -13,7 +13,9 @@ import type { ISession } from "../../domain/entities/session.entity.js";
 import type {
   ISessionRepository,
   CreateSessionData,
+  SessionRevocationOutcome,
 } from "../../domain/repositories/session.repository.interface.js";
+import { ErrorMessage } from "../../../../shared/constants/enums/index.js";
 
 import {
   SessionModel,
@@ -106,8 +108,10 @@ export class SessionRepository
     userId: string,
     refreshTokenHash: string,
     revokedAt: Date,
-  ): Promise<void> {
-    await this.model.updateOne(
+  ): Promise<SessionRevocationOutcome> {
+    if (!Types.ObjectId.isValid(userId)) return "not-active";
+
+    const result = await this.model.updateOne(
       {
         _id: sessionId,
         userId: new Types.ObjectId(userId),
@@ -120,6 +124,36 @@ export class SessionRepository
         },
       }
     ).session(getMongoSession(undefined, this.model.db)).exec();
+    if (!result.acknowledged) throw new Error(ErrorMessage.INTERNAL_SERVER_ERROR);
+
+    return result.matchedCount === 1 ? "revoked" : "not-active";
+  }
+
+  async revokeVerifiedSession(
+    sessionId: string,
+    userId: string,
+    expectedSecurityVersion: number,
+    revokedAt: Date,
+  ): Promise<SessionRevocationOutcome> {
+    if (!Types.ObjectId.isValid(userId) || !isSecurityVersion(expectedSecurityVersion)) {
+      return "not-active";
+    }
+
+    const result = await this.model.updateOne(
+      {
+        _id: sessionId,
+        userId: new Types.ObjectId(userId),
+        securityVersion: expectedSecurityVersion,
+        revokedAt: null,
+        expiresAt: { $gt: revokedAt },
+      },
+      {
+        $set: { revokedAt },
+      },
+    ).session(getMongoSession(undefined, this.model.db)).exec();
+
+    if (!result.acknowledged) throw new Error(ErrorMessage.INTERNAL_SERVER_ERROR);
+    return result.matchedCount === 1 ? "revoked" : "not-active";
   }
 
   async revokeAllByUserId(

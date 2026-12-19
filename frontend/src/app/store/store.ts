@@ -37,7 +37,7 @@ export async function runAccountCacheTransition<T>(
   changeSession: () => Promise<T>,
   outcome: "authenticated" | "anonymous",
 ): Promise<T> {
-  const transition = runAuthSessionTransition(changeSession);
+  const transition = runAuthSessionTransition(changeSession, outcome === "anonymous" ? "logout" : "login");
   const generation = latestAccountGeneration;
   const result = await transition;
   if (outcome === "authenticated") accountCacheBoundary.reopen(generation);

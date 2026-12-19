@@ -3,6 +3,7 @@ import { cancelledApiError, normalizeApiError, sessionChangedError } from "@/sha
 import { waitForRefresh, type RefreshCoordinator, type SessionSnapshot } from "@/shared/api/session/refresh-coordinator";
 import { API_ENDPOINTS } from "@/shared/constants/api-endpoints";
 import type { ApiError } from "@/shared/types/api-error-types";
+import { accountCacheBoundary } from "@/shared/api/session/cache-boundary";
 
 declare module "axios" {
   interface AxiosRequestConfig {
@@ -76,6 +77,9 @@ export function installAuthInterceptor(client: AxiosInstance, session: RefreshCo
 
   const requestId = client.interceptors.request.use((config) => {
     if (isSeparateRequest(config)) {
+      if (session.coordinated && ["/auth/login", "/auth/logout", "/auth/refresh"].includes(endpointPath(config))) {
+        throw new RequestBlocked(sessionChangedError());
+      }
       separateRequests.add(config);
       return config;
     }
@@ -93,6 +97,16 @@ export function installAuthInterceptor(client: AxiosInstance, session: RefreshCo
       const capture = session.capture();
       if ("error" in capture) throw new RequestBlocked(capture.error);
       owners.set(config, { snapshot: capture.snapshot, retried: false });
+    }
+    if (session.coordinated) {
+      try { accountCacheBoundary.capture(); } catch { throw new RequestBlocked(sessionChangedError()); }
+      const owner = owners.get(config)!;
+      const adapter = axios.getAdapter(config.adapter ?? client.defaults.adapter);
+      config.adapter = request => {
+        // Replays must wrap the original adapter, never a previously held shared lock.
+        request.adapter = adapter;
+        return session.transport(owner.snapshot, () => adapter(request), request.signal);
+      };
     }
     return config;
   }, undefined, { synchronous: true });
@@ -120,7 +134,8 @@ export function installAuthInterceptor(client: AxiosInstance, session: RefreshCo
 
     const error = normalizeApiError(cause);
     if (!config || !owner) throw error;
-    if (error.statusCode === 401 && error.errorCode && endedSessionCodes.has(error.errorCode)) {
+    if (error.statusCode === 401 && error.errorCode && endedSessionCodes.has(error.errorCode) ||
+        error.statusCode === 403 && error.errorCode === "ACCOUNT_BLOCKED") {
       session.expire(owner.snapshot, error);
     }
     if (owner.retried || error.statusCode !== 401 ||

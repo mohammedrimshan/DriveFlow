@@ -5,9 +5,28 @@ export const VALIDATION = {
   passwordRequired: "Enter your password.",
 } as const;
 
-export const LOGIN_UNAVAILABLE = "Sign-in is not available yet.";
+export const LOGIN_MESSAGES = {
+  invalidCredentials: "Invalid email, mobile number or password.",
+  blocked: "Your account is blocked. Please contact the driving school.",
+  rateLimited: "Too many sign-in attempts. Please wait and try again.",
+  unavailable: "Sign-in is temporarily unavailable. Please try again.",
+  identityFailed: "Sign-in could not confirm your account. Please sign in again.",
+  sessionChanged: "Your session changed. Please sign in again.",
+  confirmed: "You are signed in.",
+} as const;
+
+export const SESSION_MESSAGES = {
+  coordinationFailed: "Secure session coordination is unavailable. Reload in a supported browser with site storage enabled.",
+  interrupted: "Your previous session operation could not be confirmed. Please sign in again.",
+  initializing: "Checking your session…",
+  signingOut: "Signing out…",
+  restoreFailed: "Could not check your session. Please try again.",
+  logoutFailed: "Sign-out could not be confirmed. Please try signing out again.",
+  signedOut: "You have been signed out.",
+} as const;
 
 export const API_ERROR_MESSAGES = {
+  authCoordination: "Secure session coordination is unavailable or an authentication operation was interrupted.",
   http: "The API could not complete the request.",
   network: "Could not reach the API. Try again.",
   timeout: "The API took too long to respond. Try again.",

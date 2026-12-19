@@ -214,7 +214,10 @@ export const registerAuthDependencies = (
           ),
           c.resolve<ITokenService>(
             TOKENS.TOKEN_SERVICE
-          )
+          ),
+          c.resolve<IUserRepository>(
+            TOKENS.USER_REPOSITORY
+          ),
         ),
     }
   );

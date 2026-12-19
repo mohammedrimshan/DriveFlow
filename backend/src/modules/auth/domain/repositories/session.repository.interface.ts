@@ -10,6 +10,8 @@ export type CreateSessionData = Omit<
   "createdAt" | "updatedAt"
 >;
 
+export type SessionRevocationOutcome = "revoked" | "not-active";
+
 export interface ISessionRepository
   extends IBaseRepository<ISession, CreateSessionData> {
 
@@ -29,7 +31,14 @@ export interface ISessionRepository
     userId: string,
     refreshTokenHash: string,
     revokedAt: Date,
-  ): Promise<void>;
+  ): Promise<SessionRevocationOutcome>;
+
+  revokeVerifiedSession(
+    sessionId: string,
+    userId: string,
+    expectedSecurityVersion: number,
+    revokedAt: Date,
+  ): Promise<SessionRevocationOutcome>;
 
   revokeAllByUserId(
     userId: string,

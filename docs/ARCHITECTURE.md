@@ -28,7 +28,7 @@ Authentication and Master Data follow the four Clean Architecture layers. Routes
 - Login issues JWT access and refresh tokens tied to the user and persisted session. The controller sets HTTP-only cookies with SameSite=Lax and the Secure flag in production. The access cookie is scoped to the API prefix and the refresh cookie to its authentication routes.
 - Protected requests verify the access JWT and check session ownership, expiry, and revocation. The middleware also loads the current user, rejects blocked accounts, and attaches the current role and verification state to the request. Routes can require a role or verification state. Master Data administration requires a verified Super Admin.
 - A session stores the user ID, a SHA-256 hash of the refresh token, expiration, and revocation state. Refresh verifies the JWT and session, checks the submitted hash, and issues a new access and refresh pair. An atomic conditional update replaces the hash and expiration only if the previous hash still matches and the session is active. Concurrent refreshes using the same token can rotate it only once.
-- Logout revokes the relevant session, and password changes revoke all sessions for the user. Origin-based CSRF middleware checks unsafe API requests against the configured allowlist. The API also applies general and login-specific rate limiting.
+- Logout revokes the relevant session using a verified, unexpired refresh JWT and the stable session ID. Refresh still requires the current token hash. Password changes revoke all sessions for the user. Origin-based CSRF middleware checks unsafe API requests against the configured allowlist. The API also applies general and login-specific rate limiting.
 
 [Auth routes](../backend/src/modules/auth/presentation/routes/auth.routes.ts) · [Refresh use case](../backend/src/modules/auth/application/use-cases/refresh-token.use-case.ts) · [Session repository](../backend/src/modules/auth/infrastructure/repositories/session.repository.ts)
 
@@ -72,7 +72,7 @@ The Redux foundation is implemented with `@reduxjs/toolkit@2.16.0` and `react-re
 
 The Auth interceptor now captures session ownership before dispatch for protected reads and mutations, including requests with refresh disabled. Successful responses and backend errors from an obsolete or expired session are rejected with a normalized session-changed error. A replay retains the original ownership. Known public routes and login, logout, and refresh have separate contracts. Automatic replay is limited to explicitly opted-in protected reads. The stale-success regression and transition coverage are included in the offline HTTP suite. Phase 4.5A and independent verification in Phase 4.5B are approved (27 HTTP tests passed).
 
-Future login, logout, and account replacement must use the serialized session transition function. It blocks protected requests and drains refresh before cookie writes. A browser can still process a stale response's cookie headers. Live cookie rotation, logout races, and cross-tab coordination remain scheduled for Phase 5.
+Login, logout, and account replacement use the serialized session transition function. It blocks protected requests and drains refresh before cookie writes. Phase 5.3 extends this coordination across tabs. Browsers can still process cookie headers independently of application response ownership.
 
 ### Phase 4.5C RTK Query foundation
 
@@ -88,13 +88,58 @@ The Redux provider, both API reducers and middleware, and the shared authenticat
 
 The production entry decreased from 535.37 kB to 470.38 kB in the implementation comparison. Local cold-load browser measurements with gzip enabled showed approximately 23 kB less transferred JavaScript per public route at 390 px and 1440 px. The initial request count stayed the same. RTK Query itself remains eagerly initialized to preserve store and session lifecycle behavior.
 
-Frontend authentication, student registration, and password recovery still await integration. RTK Query replaces the earlier TanStack Query plan and owns server state and caching, including authenticated account data and registration drafts. The guarded Axios transport serves RTK Query through a custom base query.
+### Phase 5.1 authentication integration
 
-1. Independently verify and approve Phase 4.6.
-2. Record Frontend Git Milestone 2 after approval.
-3. Prepare live authentication verification.
-4. Integrate backend authentication.
-5. Implement protected routes and role-based layouts.
-6. Integrate student self-registration.
+The sign-in form validates email or Indian mobile identifiers and preserves the original password. The ephemeral login service sends exactly one normalized identifier to `POST /auth/login` through the guarded Axios client inside the serialized account cache transition. It checks the attempt generation before and after the cookie-writing request. On success, the current-user API injects `GET /auth/me` into `baseApi` using the CurrentUser tag. Its runtime schema validates the backend DTO, requires an ACTIVE account, and compares the returned ID to the login response ID before caching identity. INCOMPLETE student verification remains eligible for sign-in. The login screen confirms authenticated identity from RTK Query without showing personal details.
+
+Failed login and failed identity retrieval leave account data cleared and block account cache access. A successful cookie-writing login followed by failed identity retrieval requires another sign-in; clearing frontend cache alone does not clear HttpOnly cookies. Passwords remain outside Redux. Phase 5.1 independent verification confirmed staff and student login, invalid-password feedback, HttpOnly SameSite=Lax cookies and authenticated current-user access after reload. Live mobile login is deferred to Phase 7 because a verified mobile student test account is unavailable. Explicit admin-role confirmation remains pending.
+
+### Phase 5.2 authentication session lifecycle
+
+Application initialization starts the current-user query once per runtime, including React StrictMode remounts. A lifecycle controller exposes initializing, authenticated, unauthenticated and recoverable-failure states without duplicating the account DTO held by RTK Query. It retains an active current-user subscription after restoration or login, releases obsolete subscriptions on transitions or confirmed expiration, and allows explicit retries after temporary failures. An anonymous initialization attempts one eligible refresh before showing the login form.
+
+Sign-out uses the guarded `POST /auth/logout` client within `runAccountCacheTransition`. Account data is invalidated immediately, outstanding refresh and prior cookie-writing operations drain, and confirmation is shown only after a successful backend logout response. Failed logout remains blocked with a retry option. The registration cache is independent.
+
+In controlled browser experiments with synthetic HttpOnly cookies, two concurrent protected requests shared a delayed refresh. Logout waited for the response, received the rotated cookie and cleared both cookies. A separate account replacement waited for refresh and preserved the replacement cookies while discarding old responses. JavaScript generation checks govern application state; browsers process Set-Cookie independently. Subsequent Phase 5.2 live verification demonstrated restoration, logout, automatic refresh, obsolete-token rejection and single-flight refresh across five concurrent requests.
+
+### Phase 5.2A.3 session-scoped backend revocation
+
+Previously, a lost refresh response could leave the browser holding an obsolete refresh JWT while logout matched only the latest stored hash. The approved correction verifies the refresh JWT, checks the session owner, active session and current account security version, then conditionally sets the original session's revocation timestamp using its stable ID, owner and expected security version. The internal repository outcome distinguishes a revoked session from an inactive or unmatched session. Refresh rotation retains the current-hash compare-and-set.
+
+If rotation precedes logout, the same stable session is revoked. If logout precedes rotation, the rotation's active-session predicate fails. Logout remains idempotent and propagates database write failures before the controller clears cookies or returns success. Unversioned legacy sessions retain current-hash-only cleanup and remain ineligible for authentication. Existing indexes, JWT validation, CSRF, registration isolation and account-wide password invalidation are preserved. No schema migration is required.
+
+An expired obsolete JWT cannot authorize revocation. Possession of a stolen, unexpired obsolete refresh JWT permits revocation of its original session and grants no authentication credentials. Phases 5.2 and 5.2A are independently verified and approved. The approved baseline includes 168 backend automated tests, 59 frontend automated tests, 14 live backend security assertions and seven final frontend regression assertions.
+
+### Phase 5.3.2 cross-tab authentication coordination
+
+Normal authentication uses the browser's Web Locks API, BroadcastChannel and non-sensitive shared coordination metadata under `driveflow:auth:v1`. A versioned notification contains only a change type and sequence. Tabs validate incoming messages and independently read the current metadata. The storage record contains a browser-generated account epoch, refresh revision, sequence, operation and pending/settled/uncertain phase. It contains no credentials, backend session identifiers, user identifiers, roles or personal information. These values coordinate browser operations and cannot establish authenticated identity.
+
+The existing local transition queue drains the local refresh before obtaining an exclusive cross-tab lock. Login, logout and refresh use that exclusive lock and guarded credentialed Axios transport. Protected HTTP transport holds a shared lock until its adapter settles, checking its account epoch and actual dispatch revision. The shared lock is released before the interceptor obtains an exclusive refresh lock. Login releases the exclusive lock before current-user confirmation. Queued work checks ownership again, and a newer shared refresh revision suppresses another rotation for the same failed credential. Lock acquisition is bounded to 30 seconds and queued protected requests can be cancelled. Refresh waiters continue to use the existing local single-flight coordination.
+
+An external account epoch change invalidates only the account cache and local session generation. The lifecycle releases obsolete subscriptions, aborts queries and confirms identity through `GET /auth/me` before publishing authenticated state. Ordinary refresh completion advances the revision without clearing account data. Pending or uncertain logout blocks automatic restoration and requires explicit retry. An interrupted login or refresh can require explicit sign-in. A tab rechecks coordination metadata on focus, visibility and page restoration. Storage events provide notification fallback when BroadcastChannel is unavailable. No browser credentials are persisted or broadcast.
+
+Authentication fails safely when Web Locks, a secure context or reliable shared storage is unavailable. Use one canonical frontend origin per authentication cookie scope. Browser coordination cannot cover independent origins, profiles, storage partitions or clients that do not participate. Browser closure, network interruption and request timeouts can release a lock with a backend operation's outcome still uncertain. Already-dispatched responses may still affect cookies, so the pending and uncertain markers block automatic mutation retries, and the backend's existing rotation and session-scoped revocation remain necessary. Future password changes and any other normal cookie-writing operations must use the same exclusive coordination boundary.
+
+Restricted registration clients, cache generation and draft cookies remain independent. Current student activation returns `activated: true` and `loginRequired: true` without establishing normal authentication cookies. The fixed VAHAN design and reduced-motion support are preserved.
+
+Phase 5.3.2 implementation verification passed all 73 frontend tests, including the existing 59 and 14 new deterministic cross-tab tests. TypeScript, ESLint, production build, frozen lockfile installation, supply-chain policy checks and dependency audit passed. The entry bundle measured 477.99 kB (159.79 kB gzipped), compared with 471.60 kB (157.78 kB gzipped) in Phase 5.2.
+
+### Phase 5.3.5 final authentication verification
+
+Normal authentication implementation, including session revocation and cross-tab coordination, is complete within the current scope. The latest independently supplied results confirm 168/168 backend automated tests, 73/73 frontend automated tests, 14/14 live backend security assertions and 7/7 frontend session lifecycle regression checks. Live cross-tab verification passed login and logout synchronization, concurrent refresh deduplication, account identity switching, inactive-tab identity restoration, new-tab authentication restoration and independent browser-profile isolation.
+
+Remaining verification and limitations:
+
+- Interrupted-refresh recovery has automated coverage and remains unconfirmed in live testing.
+- Full Redux account cache eviction and recovery from genuine browser tab suspension remain unverified independently in a live browser. Inactive-tab identity restoration was verified.
+- Live restricted registration-session isolation is deferred to Phase 7.
+- Revocation using expired obsolete refresh JWTs remains deferred. Current logout requires a cryptographically verified, unexpired refresh JWT for session-scoped revocation.
+- Reliable cross-tab coordination requires supported browser APIs, a secure context, reliable shared storage and a canonical frontend origin for the authentication cookie scope.
+
+RTK Query owns server state and caching, including authenticated account data and registration drafts. The guarded Axios transport serves RTK Query through a custom base query.
+
+1. Review and approve Phase 5.3.5 authentication verification documentation.
+2. Implement protected routes and role-based layouts after approval.
+3. Integrate student self-registration.
 
 Future business modules and production deployment are tracked in [project status](PROJECT_STATUS.md). Their deployment topology remains to be defined.

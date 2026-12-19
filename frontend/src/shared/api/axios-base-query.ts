@@ -5,6 +5,7 @@ import type { createCacheBoundary } from "./session/cache-boundary";
 import { API_ERROR_MESSAGES } from "@/shared/constants/messages";
 import type { ApiError } from "@/shared/types/api-error-types";
 import type { ApiQueryResult, ApiRequest, JsonValue } from "@/shared/types/api-request-types";
+import { browserAuthCoordination } from "./session/browser-auth-coordination";
 
 function isJson(value: unknown): value is JsonValue {
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
@@ -22,6 +23,7 @@ export function axiosBaseQuery(
   return async (request, api) => {
     let owner: number | undefined;
     try {
+      if (allowRefresh) browserAuthCoordination?.read();
       owner = boundary.capture();
       if (api.signal.aborted) return { error: cancelledApiError() };
       const { url, method, data, params, headers, timeout, authReplay } = request;
@@ -41,6 +43,7 @@ export function axiosBaseQuery(
         ...(timeout !== undefined && { timeout }),
         authReplay: allowRefresh ? authReplay : "disabled",
       });
+      if (allowRefresh) browserAuthCoordination?.read();
       if (!boundary.isCurrent(owner)) return { error: sessionChangedError() };
       if (api.signal.aborted) return { error: cancelledApiError() };
       if (response.status === 204) return { data: { statusCode: 204, message: null, data: null } };

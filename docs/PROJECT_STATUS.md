@@ -26,7 +26,7 @@ The Student self-registration backend has passed runtime and API checks through 
 | 9 | Dependency injection and integration | Approved for offline development |
 | 10 | Database migration, testing, and verification | 10A, 10B, 10B.1, and 10C completed |
 | 11 | Backend runtime and API testing | 11A–11E.2 recorded in Git Milestone 3. Remaining activation checks are listed below. |
-| 12 | Frontend Integration | VAHAN public pages, Cloudinary, Redux, and HTTP foundation verified. RTK Query implemented with independent verification pending. Backend integration is pending. |
+| 12 | Frontend Integration | VAHAN public pages, Cloudinary, Redux, HTTP and RTK Query foundations verified. Normal authentication implementation and the recorded automated and live verification checks are complete through Phase 5.3.5. Remaining limitations and deferred verification are listed below. |
 
 All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
 
@@ -72,20 +72,59 @@ Phase 4.2 is independently verified with `@reduxjs/toolkit@2.16.0` and `react-re
 
 Phase 4.5A implements the HTTP session-boundary correction and Phase 4.5B independently verified all 27 HTTP tests. The original stale-success regression now passes. The offline suite also covers refresh-disabled reads, protected mutations, replays, stale failures, confirmed expiration and logout. Phase 4.5C RTK Query integration is independently verified.
 
-Authentication, registration, and password recovery remain unintegrated. Redux Toolkit serves shared client state. Phase 4.5C provides independent normal and registration RTK Query slices with guarded Axios base queries, generation-based cache isolation, expiration cleanup and serialized transition helpers. Credential-bearing mutations will use ephemeral guarded Axios services outside Redux. The retained HTTP and RTK Query tests can be rerun from the frontend directory as documented in the README.
+Phase 5.1 implements login and current-user confirmation. Registration and password recovery remain unintegrated. Redux Toolkit serves shared client state. Phase 4.5C provides independent normal and registration RTK Query slices with guarded Axios base queries, generation-based cache isolation, expiration cleanup and serialized transition helpers. Credential-bearing operations use ephemeral guarded Axios services outside Redux. The retained regression commands are documented in the README.
 
-1. Independently verify and approve Phase 4.6.
-2. Record Frontend Git Milestone 2 after approval.
-3. Prepare live authentication verification.
-4. Integrate backend authentication.
-5. Implement protected routes and role-based layouts.
-6. Integrate student self-registration.
+1. Review and approve Phase 5.3.5 authentication verification documentation.
+2. Implement protected routes and role-based layouts after approval.
+3. Integrate student self-registration.
 
-Live verification remains scheduled for Phase 5.1 (authentication, CORS, and HttpOnly cookies), Phase 5.2 (refresh rotation, concurrent requests, logout, cookie races, and cache lifecycle), Phase 5.3 (cross-tab coordination and session hardening), and Phase 7 (restricted registration cookie and cache isolation).
+Remaining live verification includes the specific Phase 5.3 limitations below and Phase 7 restricted registration cookie and cache isolation. Explicit admin-role and live verified-mobile sign-in checks remain deferred.
 
 Phase 4.5C implementation verification passed 27 HTTP and 14 RTK Query tests. TypeScript, ESLint, production build, frozen install, dependency audit and whitespace checks passed. The public browser verification recorded zero API requests without API configuration. The build measured 535.37 kB entry JavaScript and 180.53 kB gzipped. Vite reported a chunk size warning at the existing 500 kB threshold.
 
-Phase 4.6 implements on-demand Axios transport loading while preserving the synchronous Redux store and session coordination. Entry JavaScript measured 470.38 kB (157.30 kB gzipped), below the existing warning threshold. The implementation passed all 41 existing tests and one additional cold-client cancellation and generation regression. TypeScript, ESLint, production build, frozen install and audit passed. Desktop and mobile browser checks confirmed public routes load with zero API requests and approximately 23 kB less transferred JavaScript per route. Independent verification and approval are pending.
+Phase 4.6 implements on-demand Axios transport loading while preserving the synchronous Redux store and session coordination. Entry JavaScript measured 470.38 kB (157.30 kB gzipped), below the existing warning threshold. All 42 foundation tests passed independent verification. Frontend Git Milestone 2 is complete at approved commit `4ca4986`.
+
+Phase 5.1 independently passed all 52 regression tests. Staff and student live login, invalid-password API and UI feedback, HttpOnly SameSite=Lax cookies, credential-free browser storage and authenticated current-user HTTP 200 after browser reload were verified. Explicit admin-role confirmation remains pending. Live mobile login is deferred to Phase 7 because a verified mobile student test account is unavailable.
+
+Phase 5.2 implements one-time application initialization, retained current-user subscription, recoverable restoration errors, serialized logout and independent account cache cleanup. All 52 existing tests and seven additional lifecycle tests passed implementation verification. Live anonymous reload in Edge at 390 px and 1440 px made one current-user and one refresh request (both HTTP 401), then displayed the login form. Controlled browser cookie experiments confirmed refresh before logout and replacement login, receipt of the rotated synthetic cookie, stale-response rejection, cookie clearing and preservation of replacement cookies. Subsequent authorized authenticated live verification passed. Protected routes and dashboards remain deferred.
+
+TypeScript, ESLint, production build, frozen install, audit and whitespace checks passed. Phase 5.2 entry JavaScript measured 471.60 kB (157.78 kB gzipped), compared with the approved 471.07 kB baseline. The separately loaded authentication lifecycle chunk is 83.62 kB and the login route chunk is 48.35 kB. Session initialization now loads the lifecycle module and API transport when checking cookies. Independent verification and approval are complete.
+
+Subsequent Phase 5.2 live verification demonstrated automatic refresh, obsolete refresh-token rejection, session restoration, logout and single-flight refresh across five concurrent protected requests. Phase 5.2A.1 reviewed the lost-refresh-response revocation limitation and Phase 5.2A.2 approved session-scoped revocation.
+
+Phase 5.2A.3 implements atomic revocation of the original versioned session using verified, unexpired refresh JWT claims, including obsolete tokens. Refresh authorization retains mandatory current-hash matching. Legacy current-hash cleanup, existing cookies and session isolation are preserved. No schema or index changes are required. Expired obsolete tokens cannot revoke sessions. Unexpired stolen obsolete tokens can revoke only their original session and cannot obtain access or refresh credentials.
+
+Phase 5.2A.3 automated verification passed 126 unit tests and 42 integration tests (168 total), up from 111 unit and 28 integration tests. Source, scripts and test TypeScript checks and backend build passed. Tests exercised lost refresh responses, both refresh/logout write orders, five concurrent rotations, forged and expired credentials, conditional revocation predicates, database failure propagation, separate device sessions, legacy cleanup, password change, isolated admin reset and registration-session isolation. Integration tests ran through the guarded local `driveflow_test` database setup. Phases 5.2 and 5.2A are completed and approved after independent verification of 168/168 backend tests, 59/59 frontend tests, 14/14 live backend security assertions and 7/7 final frontend regression assertions.
+
+Phase 5.3.1 architecture is approved. Phase 5.3.2 implements browser-wide normal authentication coordination using Web Locks, validated BroadcastChannel notifications and minimal shared storage metadata. It preserves local single-flight refresh, guards protected transport, coordinates cookie-writing operations, invalidates obsolete account caches, rechecks missed events and requires explicit recovery from interrupted authentication mutations. Restricted registration remains isolated. Student activation still returns `activated: true` and `loginRequired: true` without establishing normal auth cookies. Unsupported browser coordination fails safely and a canonical frontend origin is required.
+
+Phase 5.3.2 implementation verification passed 73/73 frontend tests (59 existing and 14 new). The new suite exercises concurrent refresh, queued rate-limited refresh suppression, logout and account replacement races, lock ordering and cancellation, interrupted operations, unsupported coordination, missed notifications, credential-free metadata and mocked browser lifecycle integration with restricted-cache isolation. TypeScript, ESLint, production build, frozen lockfile installation and supply-chain policy checks passed. The audit reported no known vulnerabilities. Entry JavaScript increased from 471.60 kB to 477.99 kB and gzip from 157.78 kB to 159.79 kB. The build remains below the 500 kB warning threshold.
+
+### Phase 5.3.5 final authentication verification
+
+The current normal authentication implementation is complete. The independently supplied verification results are recorded below as completed checks. Approval of this documentation update remains pending.
+
+| Verification | Result |
+| --- | --- |
+| Backend automated tests | 168/168 passed |
+| Frontend automated tests | 73/73 passed |
+| Live backend security assertions | 14/14 passed |
+| Frontend session lifecycle regression | 7/7 passed |
+| Live login synchronization | Passed |
+| Live logout synchronization | Passed |
+| Live concurrent refresh deduplication | Verified |
+| Live account identity switching | Passed |
+| Live inactive-tab identity restoration | Passed |
+| Live new-tab authentication restoration | Passed |
+| Live independent browser-profile isolation | Passed |
+
+Remaining authentication limitations and deferred verification:
+
+- Interrupted-refresh recovery has automated coverage and remains unconfirmed in live testing.
+- Full Redux cache eviction and genuine suspended-tab recovery have not been independently verified in a live browser. Inactive-tab restoration has passed.
+- Live registration-session isolation is deferred to Phase 7.
+- Expired obsolete refresh-token revocation remains deferred. Existing strict JWT expiry validation remains in effect.
+- Cross-tab coordination requires supported browser APIs, reliable shared storage, a secure context and a canonical frontend origin.
 
 ### Remaining Students work
 

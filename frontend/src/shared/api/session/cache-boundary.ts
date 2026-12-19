@@ -5,6 +5,7 @@ export function createCacheBoundary() {
   let blocked = false;
 
   return {
+    currentGeneration: () => generation,
     capture() {
       if (blocked) throw sessionChangedError();
       return generation;

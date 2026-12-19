@@ -9,7 +9,10 @@ import {
 
 import type {
   ISessionRepository,
+  SessionRevocationOutcome,
 } from "../../domain/repositories/session.repository.interface.js";
+import type { IUserRepository } from "../../domain/repositories/user.repository.interface.js";
+import { matchesSecurityVersion } from "../../domain/services/security-version.js";
 
 import type {
   ITokenService,
@@ -19,16 +22,17 @@ import type {
 export class LogoutUseCase {
   constructor(
     private readonly sessionRepository: ISessionRepository,
-    private readonly tokenService: ITokenService
+    private readonly tokenService: ITokenService,
+    private readonly userRepository: IUserRepository,
   ) {}
 
   async execute(
     refreshToken?: string
-  ): Promise<void> {
+  ): Promise<SessionRevocationOutcome> {
 
     // 1. No refresh token available
     if (!refreshToken) {
-      return;
+      return "not-active";
     }
 
     let payload: ITokenPayload;
@@ -49,21 +53,40 @@ export class LogoutUseCase {
           error.errorCode === ErrorCode.REFRESH_TOKEN_EXPIRED
         )
       ) {
-        return;
+        return "not-active";
       }
 
       throw error;
     }
 
-    // Ownership and the current refresh hash are checked in the revocation write.
-    // This also lets a legacy session be revoked without making it eligible for authentication.
-    const refreshTokenHash =
-      this.tokenService.hashRefreshToken(refreshToken);
+    const session = await this.sessionRepository.findById(payload.sessionId);
+    if (!session) {
+      // Unversioned legacy sessions are invisible to authenticated lookup.
+      // Preserve current-hash-only revocation for these sessions.
+      return this.sessionRepository.revokeByRefreshToken(
+        payload.sessionId,
+        payload.userId,
+        this.tokenService.hashRefreshToken(refreshToken),
+        new Date(),
+      );
+    }
 
-    await this.sessionRepository.revokeByRefreshToken(
+    if (session.userId !== payload.userId || session.revokedAt ||
+        session.expiresAt.getTime() <= Date.now()) {
+      return "not-active";
+    }
+
+    const user = await this.userRepository.findById(payload.userId);
+    if (!user || !matchesSecurityVersion(session.securityVersion, user.securityVersion)) {
+      return "not-active";
+    }
+
+    // A verified, unexpired refresh JWT proves session membership for revocation.
+    // Rotation still requires the current refresh hash in its separate operation.
+    return this.sessionRepository.revokeVerifiedSession(
       payload.sessionId,
       payload.userId,
-      refreshTokenHash,
+      session.securityVersion,
       new Date(),
     );
   }
