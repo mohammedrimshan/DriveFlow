@@ -54,7 +54,7 @@ Vitest runs in Node.js. Unit tests cover JWT and password services, test configu
 
 The frontend uses React, strict TypeScript, Vite, pnpm, Tailwind CSS v4, and shadcn/ui with Radix. It follows a feature-based structure, with kebab-case filenames and PascalCase component names. The app layer composes routes, feature folders own page behavior, and shared folders contain reusable components, animations, and constants. [Frontend setup and layout](../frontend/README.md)
 
-The VAHAN landing and sign-in pages were migrated from the Claude reference. The fixed VAHAN theme is a permanent design decision for the public site and future student, staff, and admin interfaces. The current public styles are scoped to the public pages. The design uses a single palette across interfaces, with theme switching and persistence out of scope. React lazy loading splits the routes, and Motion uses `LazyMotion` and respects reduced-motion preferences. The sign-in Lottie lane loads when visible and uses a static poster for reduced motion. Its animation was authored for DriveFlow because the reference asset's licence could not be verified. The runtime logo uses lossless WebP with verified decoded pixel equivalence and retains the original PNG in source.
+The VAHAN landing and sign-in pages were migrated from the Claude reference. The fixed VAHAN theme is a permanent design decision for public, student, staff, and admin interfaces. The existing scoped VAHAN token wrapper now serves public pages, protected layouts and the mobile dashboard drawer. The design uses a single palette across interfaces, with theme switching and persistence out of scope. React lazy loading splits the routes, and Motion uses `LazyMotion` and respects reduced-motion preferences. The landing and sign-in Lottie lanes load their player when visible and use a static poster for reduced motion. The animation was authored for DriveFlow because the reference asset's licence could not be verified. The runtime logo uses lossless WebP with verified decoded pixel equivalence and retains the original PNG in source.
 
 The independently verified optimization baseline was **378.60 kB** for entry JavaScript and **127.21 kB** gzipped, down from **738.96 kB** and **234.12 kB** respectively. Production latency remains unmeasured.
 
@@ -66,7 +66,7 @@ The completed Cloudinary foundation uses a public cloud name, versioned image ID
 
 The Redux foundation is implemented with `@reduxjs/toolkit@2.16.0` and `react-redux@9.3.1`. `AppProvider` composes the Redux provider under React StrictMode. The store registers both RTK Query reducers and middleware, retains default middleware, and enables Redux DevTools in development. Typed hooks expose dispatch, selection, and store access. Redux Toolkit is reserved for genuine shared client state. React Hook Form owns form state and React components own local interactions. Independent Redux foundation verification passed. [Store](../frontend/src/app/store/store.ts) · [Typed hooks](../frontend/src/app/store/hooks.ts)
 
-## Planned frontend architecture
+## Frontend authentication and routing architecture
 
 ### Phase 4.5A HTTP session boundary
 
@@ -76,7 +76,7 @@ Login, logout, and account replacement use the serialized session transition fun
 
 ### Phase 4.5C RTK Query foundation
 
-`baseApi` and `registrationApi` use independent reducer paths, middleware, tags, guarded Axios clients, and cache generations. Production endpoint definitions start empty. Features use `injectEndpoints` and explicitly opt protected reads into refresh. The shared base query validates success envelopes and returns serializable status, message and data, using null for absent data and message on HTTP 204. Feature code validates payload-specific schemas. Normal caches retain unused entries for 60 seconds and registration caches for zero seconds. Refetch on focus and reconnect, polling, persistence and automatic network retries are disabled by default. Future list tags should use stable list IDs and entity tags should use canonical IDs to target mutation invalidations.
+`baseApi` and `registrationApi` use independent reducer paths, middleware, tags, guarded Axios clients, and cache generations. Features use `injectEndpoints`, including the implemented current-user endpoint, and explicitly opt protected reads into refresh. The shared base query validates success envelopes and returns serializable status, message and data, using null for absent data and message on HTTP 204. Feature code validates payload-specific schemas. Normal caches retain unused entries for 60 seconds and registration caches for zero seconds. Refetch on focus and reconnect, polling, persistence and automatic network retries are disabled by default. Future list tags should use stable list IDs and entity tags should use canonical IDs to target mutation invalidations.
 
 The store observes confirmed account expiration and authentication transitions. It blocks the affected cache, advances the generation, aborts pending work and resets only that slice. Future authentication calls use `runAccountCacheTransition` to drain refresh and reopen only after a successful authenticated transition. Logout leaves account queries blocked. `runRegistrationCacheTransition` independently serializes draft changes and reopens the cache only for an active draft. Reset and generation checks protect late successes and failures. Future protected layouts must unmount or skip queries during changes and render current-generation data, including using `currentData` for argument changes.
 
@@ -92,7 +92,7 @@ The production entry decreased from 535.37 kB to 470.38 kB in the implementation
 
 The sign-in form validates email or Indian mobile identifiers and preserves the original password. The ephemeral login service sends exactly one normalized identifier to `POST /auth/login` through the guarded Axios client inside the serialized account cache transition. It checks the attempt generation before and after the cookie-writing request. On success, the current-user API injects `GET /auth/me` into `baseApi` using the CurrentUser tag. Its runtime schema validates the backend DTO, requires an ACTIVE account, and compares the returned ID to the login response ID before caching identity. INCOMPLETE student verification remains eligible for sign-in. The login screen confirms authenticated identity from RTK Query without showing personal details.
 
-Failed login and failed identity retrieval leave account data cleared and block account cache access. A successful cookie-writing login followed by failed identity retrieval requires another sign-in; clearing frontend cache alone does not clear HttpOnly cookies. Passwords remain outside Redux. Phase 5.1 independent verification confirmed staff and student login, invalid-password feedback, HttpOnly SameSite=Lax cookies and authenticated current-user access after reload. Live mobile login is deferred to Phase 7 because a verified mobile student test account is unavailable. Explicit admin-role confirmation remains pending.
+Failed login and failed identity retrieval leave account data cleared and block account cache access. A successful cookie-writing login followed by failed identity retrieval requires another sign-in. Clearing frontend cache alone does not clear HttpOnly cookies. Passwords remain outside Redux. Phase 5.1 independent verification confirmed staff and student login, invalid-password feedback, HttpOnly SameSite=Lax cookies and authenticated current-user access after reload. The temporary sign-in confirmation used in Phase 5.1 was replaced by role-based navigation in Phase 6.5. Super Admin login was subsequently verified in Phase 6.6. Live verified-mobile login remains deferred to Phase 7.
 
 ### Phase 5.2 authentication session lifecycle
 
@@ -126,7 +126,7 @@ Phase 5.3.2 implementation verification passed all 73 frontend tests, including 
 
 ### Phase 5.3.5 final authentication verification
 
-Normal authentication implementation, including session revocation and cross-tab coordination, is complete within the current scope. The latest independently supplied results confirm 168/168 backend automated tests, 73/73 frontend automated tests, 14/14 live backend security assertions and 7/7 frontend session lifecycle regression checks. Live cross-tab verification passed login and logout synchronization, concurrent refresh deduplication, account identity switching, inactive-tab identity restoration, new-tab authentication restoration and independent browser-profile isolation.
+Normal authentication implementation, including session revocation and cross-tab coordination, is complete within the current scope. Phase 5.3.5 independently supplied results confirmed 168/168 backend automated tests, 73/73 frontend automated tests, 14/14 live backend security assertions and 7/7 frontend session lifecycle regression checks. Live cross-tab verification passed login and logout synchronization, concurrent refresh deduplication, account identity switching, inactive-tab identity restoration, new-tab authentication restoration and independent browser-profile isolation.
 
 Remaining verification and limitations:
 
@@ -136,10 +136,35 @@ Remaining verification and limitations:
 - Revocation using expired obsolete refresh JWTs remains deferred. Current logout requires a cryptographically verified, unexpired refresh JWT for session-scoped revocation.
 - Reliable cross-tab coordination requires supported browser APIs, a secure context, reliable shared storage and a canonical frontend origin for the authentication cookie scope.
 
-RTK Query owns server state and caching, including authenticated account data and registration drafts. The guarded Axios transport serves RTK Query through a custom base query.
+### Phase 6 protected routes and role layouts
 
-1. Review and approve Phase 5.3.5 authentication verification documentation.
-2. Implement protected routes and role-based layouts after approval.
-3. Integrate student self-registration.
+Phases 6.1 through 6.6 are approved. Route identifiers and paths are centralized in `shared/constants/routes.ts`, with an exhaustive role-to-dashboard map and reusable public, guest-only and role authorization policies in `shared/config/route-authorization.ts`. Account roles and statuses are shared between authorization and the Auth response schema. [Route policies](../frontend/src/shared/config/route-authorization.ts) · [Application routing](../frontend/src/app/router/app-routes.tsx)
+
+| Route | Access |
+| --- | --- |
+| `/` and `/students/register` | Public. Registration remains an independent placeholder. |
+| `/login` and `/forgot-password` | Guest-only. Password recovery remains a placeholder. |
+| `/student` and `/student/dashboard` | Active Student accounts across all five verification statuses. |
+| `/staff` and `/staff/dashboard` | Active Staff accounts. |
+| `/admin` and `/admin/dashboard` | Active Super Admin accounts. |
+| `/unauthorized` and unmatched routes | Access-denied and not-found presentation, with appropriate return navigation. |
+
+`AuthGuard` evaluates the existing authentication lifecycle and `useAuthenticatedUser`, which selects the validated RTK Query identity without initiating requests. Protected content is withheld during initialization, transitions, recoverable failures and inconsistent identity. `GuestOnlyGuard` preserves the login outlet while authentication is pending and redirects only after confirmed identity. `RoleGuard` enforces the assigned role at each nested route group. Feature-specific verification restrictions remain separate. Frontend route authorization is a UI boundary. Backend authentication, role, account status, verification and resource ownership checks remain authoritative for every API operation.
+
+Intended-route restoration uses a registered destination identifier in React Router navigation state. The resolver checks the authorized role and allowlisted destination, falling back to the role dashboard for invalid input. Guest redirects use replace navigation and clear consumed state. Confirmed logout advances the lifecycle to anonymous and the protected guard redirects to login without obsolete intended state. Uncertain logout stays in recovery with explicit retry. Browser history re-entry is evaluated against current authorization. Authentication services and HTTP interceptors remain independent of router navigation.
+
+The Student, Staff and Super Admin layouts use one reusable dashboard shell with an Outlet, role-specific navigation, authenticated account details and the existing sign-out service. The role parent indexes redirect to their corresponding dashboards. Authenticated outlets and the dashboard frame are keyed by the confirmed account generation. Account replacement and cross-tab invalidation remove obsolete content and local layout state, while ordinary refresh preserves the authenticated generation. Only actual cached account information is displayed. Sidebar navigation adapts to desktop and mobile, with a Radix modal drawer, keyboard focus management, skip link and the existing reduced-motion support. Guards, layouts and dashboard pages are lazy loaded. [Dashboard shell](../frontend/src/app/layouts/dashboard-shell.tsx) · [Authenticated identity hook](../frontend/src/features/auth/hooks/use-authenticated-user.ts)
+
+### Phase 6.7 verification and performance review
+
+The developer confirmed 120/120 frontend automated tests, passing TypeScript, ESLint and production build, and all 14 live browser scenarios. Phase 6.7 separately reran the 120 frontend tests, typecheck, lint and build successfully. Codex did not independently execute the live scenarios. The complete live scenario list and verification limitations are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md#phase-67-final-frontend-routing-verification). Phase 5.3 deferred verification and registration limitations still apply.
+
+The production build reproduced the independently verified entry size of 483.62 kB (161.40 kB gzipped). The preferred entry target is 450 kB, and the 500 kB chunk warning threshold is a build diagnostic. Real-world performance remains unmeasured. The entry has no additional static JavaScript chunk imports. React/React DOM, React Router, both RTK Query slices and their middleware, the shared session coordinator, Motion's eager `domAnimation` features and the shared Button/class-merging utility are in its static dependency graph. Lazy guards, layouts, dashboard shell, login form, Axios transport and Lottie player split into separate chunks. Application initialization still loads the authentication lifecycle and normal transport to restore identity, and the public account links also consume the lifecycle.
+
+An in-memory bundle review with dotenv loading disabled and no output files written attributed approximately 83.8 kB of minified entry bytes to Motion-related packages and 26.0 kB to `cn`. React DOM accounted for approximately 206.5 kB, Redux Toolkit 61.5 kB and React Router 38.3 kB. These source-map allocations estimate code contribution and do not predict removable bytes or compressed savings. A separate optimization phase is justified to evaluate public-route-scoped Motion features, class-merging and eager UI import boundaries, and the RTK Query React adapter's cost while retaining both API slices. Measure route-specific cold loading and responsiveness before and after changes. The full recommended review and its risks are in [frontend/README.md](../frontend/README.md#phase-67-bundle-review). No optimization changes were made during Phase 6.7.
+
+1. Obtain approval for Phase 6.7 and Git Milestone 4.
+2. Consider a separately approved performance optimization phase.
+3. Begin Phase 7 student self-registration integration only after approval.
 
 Future business modules and production deployment are tracked in [project status](PROJECT_STATUS.md). Their deployment topology remains to be defined.

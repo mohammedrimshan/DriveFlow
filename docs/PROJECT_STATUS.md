@@ -26,7 +26,7 @@ The Student self-registration backend has passed runtime and API checks through 
 | 9 | Dependency injection and integration | Approved for offline development |
 | 10 | Database migration, testing, and verification | 10A, 10B, 10B.1, and 10C completed |
 | 11 | Backend runtime and API testing | 11A–11E.2 recorded in Git Milestone 3. Remaining activation checks are listed below. |
-| 12 | Frontend Integration | VAHAN public pages, Cloudinary, Redux, HTTP and RTK Query foundations verified. Normal authentication implementation and the recorded automated and live verification checks are complete through Phase 5.3.5. Remaining limitations and deferred verification are listed below. |
+| 12 | Frontend Integration | VAHAN foundation, normal authentication, protected routes, role layouts and login/logout navigation are implemented. Phases 6.1–6.6 are approved. Phase 6.7 documentation and final review are complete, pending approval for Git Milestone 4. Student self-registration integration remains pending. |
 
 All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
 
@@ -68,25 +68,25 @@ Phase 4.1 is complete and approved. The public Cloudinary foundation delivers th
 
 Phase 4.2 is independently verified with `@reduxjs/toolkit@2.16.0` and `react-redux@9.3.1`. The store, typed hooks, and application provider passed verification. The Phase 4.4 baseline measured **385.87 kB** for entry JavaScript and **130.02 kB** gzipped.
 
-### Upcoming frontend implementation
+### Frontend implementation and roadmap
 
 Phase 4.5A implements the HTTP session-boundary correction and Phase 4.5B independently verified all 27 HTTP tests. The original stale-success regression now passes. The offline suite also covers refresh-disabled reads, protected mutations, replays, stale failures, confirmed expiration and logout. Phase 4.5C RTK Query integration is independently verified.
 
 Phase 5.1 implements login and current-user confirmation. Registration and password recovery remain unintegrated. Redux Toolkit serves shared client state. Phase 4.5C provides independent normal and registration RTK Query slices with guarded Axios base queries, generation-based cache isolation, expiration cleanup and serialized transition helpers. Credential-bearing operations use ephemeral guarded Axios services outside Redux. The retained regression commands are documented in the README.
 
-1. Review and approve Phase 5.3.5 authentication verification documentation.
-2. Implement protected routes and role-based layouts after approval.
-3. Integrate student self-registration.
+1. Review and approve Phase 6.7 and Git Milestone 4.
+2. Consider a separately approved frontend bundle optimization phase.
+3. Integrate student self-registration in Phase 7 after approval.
 
-Remaining live verification includes the specific Phase 5.3 limitations below and Phase 7 restricted registration cookie and cache isolation. Explicit admin-role and live verified-mobile sign-in checks remain deferred.
+Remaining live verification includes the specific Phase 5.3 and Phase 6 limitations below and Phase 7 restricted registration cookie and cache isolation. Super Admin login has been verified in Phase 6.6. Live verified-mobile sign-in remains deferred.
 
 Phase 4.5C implementation verification passed 27 HTTP and 14 RTK Query tests. TypeScript, ESLint, production build, frozen install, dependency audit and whitespace checks passed. The public browser verification recorded zero API requests without API configuration. The build measured 535.37 kB entry JavaScript and 180.53 kB gzipped. Vite reported a chunk size warning at the existing 500 kB threshold.
 
 Phase 4.6 implements on-demand Axios transport loading while preserving the synchronous Redux store and session coordination. Entry JavaScript measured 470.38 kB (157.30 kB gzipped), below the existing warning threshold. All 42 foundation tests passed independent verification. Frontend Git Milestone 2 is complete at approved commit `4ca4986`.
 
-Phase 5.1 independently passed all 52 regression tests. Staff and student live login, invalid-password API and UI feedback, HttpOnly SameSite=Lax cookies, credential-free browser storage and authenticated current-user HTTP 200 after browser reload were verified. Explicit admin-role confirmation remains pending. Live mobile login is deferred to Phase 7 because a verified mobile student test account is unavailable.
+Phase 5.1 independently passed all 52 regression tests. Staff and student live login, invalid-password API and UI feedback, HttpOnly SameSite=Lax cookies, credential-free browser storage and authenticated current-user HTTP 200 after browser reload were verified. Super Admin login was subsequently verified in Phase 6.6. Live mobile login is deferred to Phase 7 because a verified mobile student test account is unavailable.
 
-Phase 5.2 implements one-time application initialization, retained current-user subscription, recoverable restoration errors, serialized logout and independent account cache cleanup. All 52 existing tests and seven additional lifecycle tests passed implementation verification. Live anonymous reload in Edge at 390 px and 1440 px made one current-user and one refresh request (both HTTP 401), then displayed the login form. Controlled browser cookie experiments confirmed refresh before logout and replacement login, receipt of the rotated synthetic cookie, stale-response rejection, cookie clearing and preservation of replacement cookies. Subsequent authorized authenticated live verification passed. Protected routes and dashboards remain deferred.
+Phase 5.2 implements one-time application initialization, retained current-user subscription, recoverable restoration errors, serialized logout and independent account cache cleanup. All 52 existing tests and seven additional lifecycle tests passed implementation verification. Live anonymous reload in Edge at 390 px and 1440 px made one current-user and one refresh request (both HTTP 401), then displayed the login form. Controlled browser cookie experiments confirmed refresh before logout and replacement login, receipt of the rotated synthetic cookie, stale-response rejection, cookie clearing and preservation of replacement cookies. Subsequent authorized authenticated live verification passed. Phase 6 subsequently implemented protected routes and minimal dashboards.
 
 TypeScript, ESLint, production build, frozen install, audit and whitespace checks passed. Phase 5.2 entry JavaScript measured 471.60 kB (157.78 kB gzipped), compared with the approved 471.07 kB baseline. The separately loaded authentication lifecycle chunk is 83.62 kB and the login route chunk is 48.35 kB. Session initialization now loads the lifecycle module and API transport when checking cookies. Independent verification and approval are complete.
 
@@ -102,7 +102,7 @@ Phase 5.3.2 implementation verification passed 73/73 frontend tests (59 existing
 
 ### Phase 5.3.5 final authentication verification
 
-The current normal authentication implementation is complete. The independently supplied verification results are recorded below as completed checks. Approval of this documentation update remains pending.
+The current normal authentication implementation is complete. The independently supplied Phase 5.3.5 results below are the historical authentication baseline, and that phase is approved.
 
 | Verification | Result |
 | --- | --- |
@@ -125,6 +125,51 @@ Remaining authentication limitations and deferred verification:
 - Live registration-session isolation is deferred to Phase 7.
 - Expired obsolete refresh-token revocation remains deferred. Existing strict JWT expiry validation remains in effect.
 - Cross-tab coordination requires supported browser APIs, reliable shared storage, a secure context and a canonical frontend origin.
+
+### Phase 6.7 final frontend routing verification
+
+Phases 6.1 through 6.6 are approved. The frontend implements centralized route policies and exhaustive dashboard mapping for Student, Staff and Super Admin accounts. AuthGuard, GuestOnlyGuard and RoleGuard enforce public, guest-only and protected route boundaries through the existing lifecycle and RTK Query identity. Registered intended-route identifiers are allowlisted and role checked. Role layouts use an account-generation-keyed dashboard shell, accessible responsive drawer, actual account information, and lazy-loaded dashboard pages. Authentication navigation uses replace transitions and clears consumed intended state. Cross-tab account changes re-evaluate route authorization, while ordinary refresh preserves layout state. The fixed VAHAN theme and separate registration session remain in place. Backend authorization continues to enforce API access independently of the frontend guards.
+
+| Verification | Developer-confirmed result | Phase 6.7 Codex rerun |
+| --- | --- | --- |
+| Frontend automated tests | 120/120 passed | 120/120 passed |
+| TypeScript | Passed | Passed |
+| ESLint | Passed | Passed |
+| Production build | Passed | Passed |
+| Live browser scenarios | 14/14 passed | Developer results recorded only |
+
+The developer independently confirmed the following live scenarios in Phase 6.6. Codex did not execute these live tests during Phase 6.7.
+
+| # | Live browser scenario | Developer-confirmed result |
+| --- | --- | --- |
+| 1 | Anonymous protected-route access | Passed |
+| 2 | Super Admin login and dashboard | Passed |
+| 3 | Staff login and dashboard | Passed |
+| 4 | Student login and dashboard | Passed |
+| 5 | Cross-role unauthorized access | Passed |
+| 6 | Guest-only route enforcement | Passed |
+| 7 | Session restoration after reload | Passed |
+| 8 | Intended-route restoration | Passed, subject to limitation below |
+| 9 | Logout and browser back-button security | Passed |
+| 10 | Cross-tab logout | Passed |
+| 11 | Cross-tab account replacement | Passed, sequential logout and login |
+| 12 | Mobile responsiveness and accessibility | Passed, scoped checks |
+| 13 | Failed login and form-state preservation | Passed |
+| 14 | Production build routing | Passed, local Vite preview |
+
+Verification limitations:
+
+- Each role currently has a single dashboard destination. Live intended-route restoration is indistinguishable from default dashboard navigation. Automated resolver tests cover destination authorization and fallback.
+- Live guest-only enforcement used Super Admin as the representative account.
+- Missing access-token recovery was simulated by deleting the access cookie. Natural access-token expiry was not awaited.
+- Live cross-tab account replacement used sequential logout and login. Direct atomic replacement remains unverified live.
+- Mobile testing used Chrome device emulation with the shared Staff dashboard shell. Keyboard checks covered navigation and interaction but do not constitute a comprehensive accessibility audit.
+- Production routing used local Vite preview. Actual production hosting, HTTPS, secure-cookie configuration, hosting SPA fallback and real-world performance remain unverified.
+- All Phase 5.3 authentication limitations above remain in effect, along with live registration-session isolation and other deferred Students work below.
+
+The final production build reproduced the previous measurements of 483.62 kB entry JavaScript (161.40 kB gzipped), 47.54 kB login (16.97 kB gzipped), 85.72 kB authentication lifecycle (25.04 kB gzipped), 34.77 kB dashboard shell (12.17 kB gzipped) and 46.83 kB CSS (9.10 kB gzipped). The entry exceeds the preferred 450 kB target by 33.62 kB and remains below the 500 kB chunk warning threshold. Local build sizes do not establish production latency or responsiveness. The in-memory module review supports a separate optimization phase, with Motion's eager features and class-merging/UI import boundaries as initial candidates. Both RTK Query cache boundaries and session security must be preserved. See the [frontend bundle review](../frontend/README.md#phase-67-bundle-review) for estimates and risks.
+
+Phase 6.7 is complete within its documentation and review scope. The current frontend navigation milestone is ready for Git Milestone 4 approval. Phase 7 implementation has not begun.
 
 ### Remaining Students work
 

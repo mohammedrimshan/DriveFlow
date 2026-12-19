@@ -31,7 +31,7 @@ export function signOut(): Promise<boolean> {
   generation = accountCacheBoundary.currentGeneration();
   pending = transition.then((confirmed) => {
     if (!ownsAttempt()) return false;
-    if (confirmed) finishUnauthenticated();
+    if (confirmed) finishUnauthenticated("logout");
     else reportLogoutFailure();
     return confirmed;
   }, () => {

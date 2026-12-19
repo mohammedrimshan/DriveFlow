@@ -12,13 +12,21 @@ export const LOGIN_MESSAGES = {
   unavailable: "Sign-in is temporarily unavailable. Please try again.",
   identityFailed: "Sign-in could not confirm your account. Please sign in again.",
   sessionChanged: "Your session changed. Please sign in again.",
-  confirmed: "You are signed in.",
+} as const;
+
+export const AUTH_NAVIGATION_MESSAGES = {
+  signIn: "Sign In",
+  dashboard: "Dashboard",
 } as const;
 
 export const SESSION_MESSAGES = {
   coordinationFailed: "Secure session coordination is unavailable. Reload in a supported browser with site storage enabled.",
   interrupted: "Your previous session operation could not be confirmed. Please sign in again.",
   initializing: "Checking your session…",
+  transitioning: "Updating your session…",
+  retryRestore: "Try Again",
+  retryLogout: "Retry Sign Out",
+  retrySignIn: "Sign In Again",
   signingOut: "Signing out…",
   restoreFailed: "Could not check your session. Please try again.",
   logoutFailed: "Sign-out could not be confirmed. Please try signing out again.",

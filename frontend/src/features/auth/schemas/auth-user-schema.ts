@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ACCOUNT_STATUSES, USER_ROLES, VERIFICATION_STATUSES } from "../constants/account-values";
+import { ACCOUNT_STATUSES, USER_ROLES, VERIFICATION_STATUSES } from "@/shared/constants/account-values";
 
 export const authUserSchema = z.object({
   id: z.string().min(1),

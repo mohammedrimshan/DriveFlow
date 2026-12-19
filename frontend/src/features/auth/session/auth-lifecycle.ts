@@ -5,11 +5,12 @@ import { subscribeToSessionEvents } from "@/shared/api/session/session-events";
 import { accountCacheBoundary } from "@/shared/api/session/cache-boundary";
 import { API_ERROR_MESSAGES, SESSION_MESSAGES } from "@/shared/constants/messages";
 import { currentUserApi } from "../api/current-user-api";
+import { resolveAuthenticatedUser } from "../guards/guard-state";
 
 export type AuthLifecycleState =
   | { status: "initializing"; operation: "restore" | "transition" }
-  | { status: "authenticated" }
-  | { status: "unauthenticated" }
+  | { status: "authenticated"; generation: number }
+  | { status: "unauthenticated"; reason?: "logout" }
   | { status: "recoverable-failure"; operation: "restore" | "logout" | "sign-in"; message: string };
 
 let state: AuthLifecycleState = { status: "initializing", operation: "restore" };
@@ -91,9 +92,9 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
   }
 });
 
-export function finishUnauthenticated(): void {
+export function finishUnauthenticated(reason?: "logout"): void {
   releaseCurrentUser();
-  publish({ status: "unauthenticated" });
+  publish(reason === "logout" ? { status: "unauthenticated", reason } : { status: "unauthenticated" });
 }
 
 export function reportLogoutFailure(): void {
@@ -114,7 +115,7 @@ export async function confirmCurrentUser(generation: number, expectedId?: string
     if (!accountCacheBoundary.isCurrent(generation) || (expectedId !== undefined && identity.id !== expectedId)) {
       return false;
     }
-    publish({ status: "authenticated" });
+    publish({ status: "authenticated", generation });
     return true;
   } catch (cause) {
     if (!accountCacheBoundary.isCurrent(generation)) return false;
@@ -189,7 +190,7 @@ function synchronize(): Promise<void> {
         if (shared.phase !== "settled") interrupted(shared.operation);
         else if (shared.operation === "logout" || shared.operation === "invalidated") {
           resetAccountApiState();
-          finishUnauthenticated();
+          finishUnauthenticated(shared.operation === "logout" ? "logout" : undefined);
         } else {
           accountCacheBoundary.reopen(accountCacheBoundary.currentGeneration());
           await restore();
@@ -212,6 +213,17 @@ export function initializeAuthentication(): Promise<void> {
 }
 
 export function retryAuthentication(): Promise<void> {
+  if (state.status === "authenticated") {
+    const identity = currentUserApi.endpoints.currentUser.select(undefined)(store.getState()).data;
+    if (resolveAuthenticatedUser(state, identity, accountCacheBoundary.isCurrent(state.generation)).status !== "inconsistent-identity") {
+      return Promise.resolve();
+    }
+    // Explicit recovery from a guard whose confirmed identity is missing or obsolete.
+    invalidateExternalAuthSession();
+    if (browserAuthCoordination) return synchronize();
+    accountCacheBoundary.reopen(accountCacheBoundary.currentGeneration());
+    return restore();
+  }
   if (state.status !== "recoverable-failure" || state.operation !== "restore") return Promise.resolve();
   return browserAuthCoordination ? synchronize() : restore();
 }
