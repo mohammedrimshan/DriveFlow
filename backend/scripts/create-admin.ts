@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { isDeepStrictEqual } from "node:util";
 
 import { env } from "../src/config/env.config.js";
 
@@ -47,9 +48,18 @@ const createAdmin = async (): Promise<void> => {
 
     await connectDatabase();
 
-    // Ensure the required indexes exist
-
-    await UserModel.createIndexes();
+    // Production indexes are installed through the controlled migration, never by the seeder.
+    if (env.NODE_ENV === "production") {
+      const indexes = await UserModel.collection.indexes();
+      const hasEmailIndex = indexes.some((index) =>
+        index.name === "uq_users_email" && index.unique === true &&
+        isDeepStrictEqual(index.key, { email: 1 }) &&
+        isDeepStrictEqual(index.partialFilterExpression, { email: { $type: "string" } }),
+      );
+      if (!hasEmailIndex) throw new ValidationError(ErrorMessage.USER_EMAIL_INDEX_REQUIRED);
+    } else {
+      await UserModel.createIndexes();
+    }
 
     // Register application dependencies
 

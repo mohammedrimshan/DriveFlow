@@ -1,6 +1,7 @@
 import type { IMasterData } from "../entities/master-data.entity.js";
 import type { MasterDataType } from "../../../../shared/constants/enums/index.js";
 import type { IBaseRepository } from "../../../../shared/interfaces/base.repository.interface.js";
+import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 
 export type CreateMasterData = Omit<
   IMasterData,
@@ -19,6 +20,8 @@ export interface IMasterDataFilter {
 
 export interface IMasterDataRepository
   extends IBaseRepository<IMasterData, CreateMasterData> {
+
+  findById(id: string, context?: ITransactionContext): Promise<IMasterData | null>;
 
   findByCode(
     type: MasterDataType,

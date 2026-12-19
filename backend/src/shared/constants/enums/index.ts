@@ -18,3 +18,19 @@ export * from "./relation-type.enum.js";
 export * from "./residence-type.enum.js";
 export * from "./master-data-type.enum.js";
 export * from "./location-type.enum.js";
+export * from "./registration-source.enum.js";
+export * from "./address-mode.enum.js";
+export * from "./registration-draft-status.enum.js";
+export * from "./registration-draft-session-scope.enum.js";
+
+export * from "./profile-change-request-type.enum.js";
+export * from "./profile-change-request-status.enum.js";
+export * from "./profile-change-field.enum.js";
+export * from "./review-action.enum.js";
+
+export * from "./otp-purpose.enum.js";
+export * from "./otp-channel.enum.js";
+export * from "./otp-subject-type.enum.js";
+export * from "./otp-status.enum.js";
+export * from "./otp-rate-limit-scope.enum.js";
+export * from "./otp-rate-limit-type.enum.js";

@@ -29,17 +29,21 @@ import type {
 import type {
   IChangePasswordDTO,
 } from "../dto/change-password.dto.js";
+import type { ITransactionManager } from "../../../../shared/interfaces/transaction-manager.interface.js";
+import { matchesSecurityVersion } from "../../domain/services/security-version.js";
 
 export class ChangePasswordUseCase {
   constructor(
     private readonly userRepository: IUserRepository,
     private readonly sessionRepository: ISessionRepository,
-    private readonly passwordService: IPasswordService
+    private readonly passwordService: IPasswordService,
+    private readonly transactions: ITransactionManager,
   ) {}
 
   async execute(
     userId: string,
-    data: IChangePasswordDTO
+    data: IChangePasswordDTO,
+    sessionSecurityVersion: number,
   ): Promise<void> {
 
     // 1. Retrieve the user
@@ -63,11 +67,19 @@ export class ChangePasswordUseCase {
       );
     }
 
+    if (!matchesSecurityVersion(sessionSecurityVersion, user.securityVersion)) {
+      throw new AppError(
+        ErrorMessage.SESSION_REVOKED, HttpStatusCode.UNAUTHORIZED, ErrorCode.SESSION_REVOKED,
+      );
+    }
+
+    const currentPasswordHash = user.passwordHash;
+
     // 3. Verify current password
     const isCurrentPasswordValid =
       await this.passwordService.compare(
         data.currentPassword,
-        user.passwordHash
+        currentPasswordHash
       );
 
     if (!isCurrentPasswordValid) {
@@ -83,7 +95,7 @@ export class ChangePasswordUseCase {
     const isSamePassword =
       await this.passwordService.compare(
         data.newPassword,
-        user.passwordHash
+        currentPasswordHash
       );
 
     if (isSamePassword) {
@@ -98,27 +110,19 @@ export class ChangePasswordUseCase {
         data.newPassword
       );
 
-    // 7. Conditionally update the password
-    const isUpdated =
-      await this.userRepository.updatePasswordHash(
-        user.id,
-        user.passwordHash,
-        newPasswordHash
+    await this.transactions.execute(async (context) => {
+      const isUpdated = await this.userRepository.updatePasswordHash(
+        user.id, currentPasswordHash, newPasswordHash, sessionSecurityVersion, context,
       );
 
-    if (!isUpdated) {
-      throw new AppError(
-        ErrorMessage.PASSWORD_UPDATE_CONFLICT,
-        HttpStatusCode.CONFLICT,
-        ErrorCode.PASSWORD_UPDATE_CONFLICT
-      );
-    }
+      if (!isUpdated) {
+        throw new AppError(
+          ErrorMessage.PASSWORD_UPDATE_CONFLICT, HttpStatusCode.CONFLICT, ErrorCode.PASSWORD_UPDATE_CONFLICT,
+        );
+      }
 
-    // 8. Revoke all existing sessions
-    await this.sessionRepository.revokeAllByUserId(
-      user.id,
-      new Date()
-    );
+      await this.sessionRepository.revokeAllByUserId(user.id, new Date(), context);
+    });
   }
 
   private validateNewPassword(

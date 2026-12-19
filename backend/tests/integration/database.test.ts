@@ -122,11 +122,12 @@ describe("Test Database Integration", () => {
 
     const emailIndex = indexes.find(
       (index) =>
+        index.name === "uq_users_email" &&
         index.key.email === 1 &&
         index.unique === true,
     );
 
-    expect(emailIndex).toBeDefined();
+    expect(emailIndex?.partialFilterExpression).toEqual({ email: { $type: "string" } });
   });
 
   it("should preserve the session TTL index", async () => {

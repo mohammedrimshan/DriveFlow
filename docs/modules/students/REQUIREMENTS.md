@@ -1,6 +1,6 @@
 # Student Registration and Profile Management — Business Requirements
 
-This document records the completed Phase 1 business requirements. Section 2 lists confirmed decisions. Proposed policies, provisional lists, and open decisions are marked in the relevant sections. Existing Student account registration belongs to Authentication. The onboarding and profile workflow described here is planned.
+This document records the confirmed requirements and decisions approved through Phase 4. Proposed policies, provisional contracts, and open decisions are marked in the relevant sections. Existing Student account registration belongs to Authentication. The onboarding and profile workflow described here is planned. [Database design](DATABASE_DESIGN.md) · [API contracts](API_CONTRACTS.md)
 
 ## 1. Module objective
 
@@ -26,6 +26,93 @@ Student onboarding must be completed before students can access protected drivin
 14. Manual address entry is limited to Indian states outside Kerala. International residential addresses are outside V1 scope.
 15. Authorized staff who created a student registration may also approve it, with proper audit information.
 16. Existing approved profile information remains effective while a sensitive profile change request is pending.
+17. Applicant email and login email represent the same canonical email address.
+18. Primary mobile and verified login mobile represent the same canonical mobile number.
+19. Mobile-only self-registration students set their password after successful OTP verification.
+20. Both authorized staff and the student can upload documents during staff-assisted registration, subject to authorization and the future Documents module.
+21. The student must personally confirm and submit staff-assisted registration.
+22. Email-based registration must atomically create the user account and initial student profile.
+23. The Students application layer coordinates onboarding, activation and review through narrow Auth, OTP and Master Data contracts.
+24. Accept Indian 10-digit mobile numbers and +91 formats, including spaces and hyphens. Normalize accepted values into canonical E.164 format.
+25. Preserve existing email authentication behavior. Email verification is not mandatory for email login.
+26. Contact replacement requires current password confirmation and verification of the exact new contact.
+27. Successful contact replacement revokes all existing authenticated sessions and requires fresh login.
+28. Blocked Student accounts retain ownership of their verified mobile numbers.
+29. Release the previous mobile number for future verified registration only after successful authorized replacement.
+30. Preserve existing user IDs, password hashes, email login behavior and valid sessions during schema enhancement. Initialize missing student profiles through a later compatibility strategy.
+31. Preserve strict email registration contracts and introduce a separate proof-gated mobile activation operation.
+32. Registration drafts expire after 7 days.
+33. Restricted draft sessions expire after 24 hours and cannot outlive their drafts.
+34. Staff handoff credentials expire after 30 minutes.
+35. OTP codes contain 6 digits.
+36. OTP validity is 5 minutes.
+37. OTP resend cooldown is 60 seconds.
+38. Maximum 4 resends, giving 5 total sends per cycle.
+39. Maximum 5 incorrect verification attempts per challenge.
+40. Use a separate otp_rate_limits collection.
+41. Verification proofs expire after 10 minutes.
+42. Maximum 10 SMS sends per destination per rolling hour.
+43. Maximum 20 SMS sends per destination per rolling 24 hours.
+44. Maximum 10 aggregate incorrect attempts per rolling 30 minutes, enforced independently per destination and subject.
+45. Retain temporary OTP metadata for 24 hours after the relevant operation ends.
+46. Use a provider-independent SMS service with no production mock fallback.
+47. Allow direct updates to qualification, blood group, landline and emergency contact. Require review for sensitive profile fields.
+48. Require a reason for every sensitive change request.
+49. Allow only one active change request per student profile.
+50. Separate mobile and email replacement requests from ordinary profile changes.
+51. Require fresh password and contact verification after staff authorization.
+52. Allow student cancellation only while PENDING.
+53. Embed append-only review history inside profiles and change requests for V1.
+54. Use profile revisions and affected-field comparisons to prevent stale approvals.
+55. Defer email replacement until secure email verification is implemented.
+56. Use a separate registration_draft_sessions collection.
+57. Use partial unique indexes for nullable email and verified student mobile ownership.
+58. Allow only one live OTP challenge per subject and purpose.
+59. Purge abandoned drafts after their 7-day validity.
+60. Retain minimal activated draft metadata for 24 hours and immediately remove redundant personal information.
+61. Expire authorized contact replacement requests after 7 days without confirmation.
+62. Preserve expired requests in review history.
+63. Use controlled production index migrations instead of unrestricted syncIndexes().
+64. Introduce a shared technology-independent transaction manager.
+65. Use rolling windows for hourly, daily and aggregate OTP limits.
+66. Count reserved SMS attempts even when provider delivery fails.
+67. Require normal login after successful mobile-only or staff-assisted activation.
+68. Assign reviewers when review starts and permit audited Super Admin reassignment.
+69. Introduce securityVersion in users and sessions.
+70. Use operation-specific duplicate protection without a generic idempotency collection in V1.
+71. Keep external SMS and email delivery outside database transactions.
+72. Use a controlled maintenance window for incompatible migrations.
+73. Require a verified backup and read-only preflight.
+74. Preserve existing users, credentials and eligible valid sessions.
+75. Initialize missing student profiles through idempotent upserts.
+76. Use LEGACY registration source and nullable registrar attribution when provenance is unknown.
+77. Use versioned migration scripts with dry-run, apply and verify modes, without a migration framework or collection.
+78. Prefer forward-fix recovery after incompatible writes or security changes.
+79. Enable new registration functionality only after migration verification and regression checks succeed.
+80. Approve the consolidated ten-collection architecture and entity structures.
+81. Use complete-step persistence for personal details and addresses.
+82. Require a new anonymous draft when its credential is lost or expired.
+83. Allow authorized staff to reissue handoff credentials before secure student claim.
+84. Prevent staff editing after secure student claim.
+85. Use restricted session scopes and rotate credentials after handoff verification.
+86. Use a 30-second pending OTP delivery timeout.
+87. Start the 30-minute recovery period after the fifth reserved SMS send while preserving the last valid OTP.
+88. Preserve historical approved Master Data references and reject inactive options for new selections.
+89. Reject stale sensitive change requests with an audited reason and require resubmission.
+90. Use server-generated operation binding for OTP challenges and proofs.
+91. Approve V1 implementation scope and defer remaining modules.
+92. Approve the proposed API routes and module prefixes.
+93. Use restricted session context for self-registration draft endpoints.
+94. Use shared OTP generation, resend and verification endpoints with server-derived authorization.
+95. Use PUT for complete-step updates and PATCH for direct non-sensitive updates.
+96. Use explicit POST actions for review and lifecycle transitions.
+97. Use revision-based concurrency checks for profile and draft updates.
+98. Use page-based pagination with default limit 10 and maximum 100.
+99. Preserve existing Auth contracts and keep final submission disabled until Documents integration.
+
+### Phase 6D — Dual-contact self-registration
+
+Decisions 1–99 are retained as the historical record. For the new self-registration flow, this revision supersedes mobile-only enrollment in decision 3, profile-first ordering in decision 10, and the mobile-only password and activation path in decisions 19 and 31. Legacy mobile-only accounts remain supported. The new flow moves the atomic account/profile creation in decision 22 to final activation. Decision 67 still requires normal login after activation and now applies to dual-contact self-registration. Decision 58 now applies independently per channel. The existing Auth endpoint from decision 99 remains a compatibility path pending a separate decision.
 
 ## 3. User roles and permissions
 
@@ -46,6 +133,7 @@ Student onboarding must be completed before students can access protected drivin
 - Must be active and approved to perform student management operations.
 - Can initiate staff-assisted registration.
 - Can enter student information.
+- Can upload documents for staff-assisted registrations when authorized and once the Documents module is integrated.
 - Can review, approve or reject student registrations.
 - Can approve registrations they initiated, with audit information.
 - Cannot bypass student mobile verification.
@@ -60,37 +148,34 @@ Student onboarding must be completed before students can access protected drivin
 
 ## 4. Student self-registration workflow
 
-1. Begin registration using email or mobile number and password.
-2. Complete personal details.
-3. Complete present and permanent addresses.
-4. Select required classes of vehicles.
-5. Verify mobile ownership through OTP.
-6. Upload required documents.
-7. Review registration information.
-8. Submit for verification.
-9. Await staff or Super Admin approval.
-10. Access approved student functionality.
+1. Enter a valid email and Indian mobile number on the contact verification page. One Send OTP action initiates separate email and SMS deliveries using different six-digit codes.
+2. Submit both codes through one Verify & Continue action. Track outcomes independently and allow separate resends. A failure or resend on one channel leaves the other channel's valid state intact.
+3. Consume both valid bound proofs in one transaction and rotate to a contact-verified restricted session. Its authorization lasts at most 24 hours and cannot outlive the draft. Profile completion uses this grant after the OTP proofs have been consumed.
+4. Display verified email and mobile as read-only on the profile completion page. Complete personal details, both addresses, and vehicle class selection. Enter and confirm a password and complete server-verified CAPTCHA.
+5. Revalidate the active session, bound contacts, draft revision, completeness, and uniqueness. Atomically create an active Auth user with both contacts verified and an incomplete profile, create the Student profile, revoke draft sessions, and scrub activated draft PII.
+6. Continue to normal login using email or verified mobile with password. Final admission submission remains disabled until Documents integration. Account activation is separate from staff approval.
 
-Mobile-only registration must not grant unrestricted authenticated account access before mobile ownership verification.
+A change to either contact invalidates its previous authorization. During contact verification the unchanged channel remains usable within its own limits. Profile completion allows no direct contact edits. Any restart of contact verification must revoke the elevated grant and require fresh authorization for a changed contact.
 
-The exact draft persistence and restricted authentication mechanism will be finalized during database and API design.
+The existing public email-only Auth endpoint stays available for compatibility. It can create a Student account outside the new dual-contact flow, so production rollout requires an explicit compatibility decision. Staff-assisted verification requirements are unchanged pending separate approval. [API contracts](API_CONTRACTS.md)
 
 ## 5. Staff-assisted registration workflow
 
-1. Authorized staff initiates student registration.
+1. Authorized staff creates a registration draft.
 2. Staff enters student personal details.
 3. Staff completes address information.
 4. Staff selects vehicle classes.
 5. Student independently verifies mobile ownership.
 6. Student independently creates their password.
-7. Required documents are uploaded.
-8. Registration is reviewed and submitted.
-9. Authorized staff or Super Admin reviews the registration.
-10. Approved student functionality becomes available.
+7. Atomically activate the user account and permanent student profile. The student then logs in normally.
+8. Authorized staff or the student can upload required documents, subject to authorization and Documents module integration.
+9. The student personally confirms and submits the registration once the Documents module is integrated.
+10. Authorized staff or a Super Admin reviews the registration.
+11. Approved student functionality becomes available.
 
 Staff must never impersonate the student or bypass ownership verification.
 
-The precise activation handoff and student consent mechanism remain pending technical design.
+Staff may reissue handoff credentials before secure student claim. After claim, staff editing ends and the restricted credential is rotated. The exact proof rotation and confirmation mechanisms remain implementation decisions.
 
 ## 6. Personal details
 
@@ -101,8 +186,6 @@ Capture the following student information:
 - Last name.
 - Relationship type.
 - Related person's name.
-- Optional Aadhaar/NPR information, subject to necessity and legal requirements.
-- Name according to identification records, when applicable.
 - Gender.
 - Date of birth.
 - Place of birth.
@@ -115,24 +198,28 @@ Capture the following student information:
 - Optional emergency contact number.
 - Optional identification marks.
 
+Auth owns the canonical email and mobile values. Applicant email is the login email, and primary mobile becomes the login mobile when verified. Student profiles do not duplicate these values.
+
 ### Field validation and design considerations
 
 - First name is required.
-- Middle and last names are proposed as optional.
+- Middle and last names are nullable.
 - Relationship type and related person's name are required.
 - Gender and date of birth are required.
 - Date of birth cannot be in the future.
 - Age is derived from date of birth rather than stored independently.
 - Place of birth is optional.
 - Country of birth defaults to India but may support other countries.
-- Educational qualification must reference an active qualification option.
+- New educational qualification selections must reference active options. Preserve historical approved references after deactivation.
 - Blood group may default to UNKNOWN.
 - Primary mobile number is required for completed registration.
-- Indian mobile numbers should use a consistent canonical representation.
-- Names should support legitimate spaces, hyphens and apostrophes.
+- Accept Indian 10-digit and +91 mobile formats with spaces and hyphens and normalize them to canonical E.164.
+- Names support Unicode letters and combining marks, spaces, apostrophes, and hyphens. First, middle, and last names have a 60-character limit each. The related person's name has a 150-character limit.
+- Place of birth has a 100-character limit. Each identification mark has a 250-character limit. Text limits count Unicode code points after trimming.
+- Optional emergency contacts use the Indian mobile validator and normalize to E.164. Landline remains nullable, with nonblank text required when supplied. The landline dialing format remains undecided.
 - Driving eligibility based on age and vehicle class requires further verification.
 
-Do not assume Aadhaar collection is legally authorized. Its exact storage, masking, encryption, retention and access policies require approval before implementation.
+Aadhaar/NPR collection and storage are deferred for V1. Any later implementation requires approval of legal necessity, storage, masking, encryption, retention and access policies.
 
 ## 7. Address management
 
@@ -161,7 +248,7 @@ Residence duration is not automatically copied to the permanent address.
 
 ### Addresses outside Kerala
 
-- Support manual address entry for other Indian states.
+- Support manual address entry for supported Indian states and union territories outside Kerala.
 - Capture applicable state, district, locality and address information.
 - Require a valid six-digit Indian PIN code.
 - Do not support international residential addresses in V1.
@@ -169,19 +256,20 @@ Residence duration is not automatically copied to the permanent address.
 ### Address validation
 
 - Validate geographical references and parent-child relationships.
-- Validate active master data records.
+- Validate active Master Data records for new selections and preserve historical approved references after deactivation.
 - Do not permit manual address entry to bypass Kerala geographical validation.
 - PIN code lookup assists address entry but does not automatically establish an LGD geographical relationship.
 - Dependent frontend dropdowns must reset when their parent selection changes.
-- Residence duration months must be between 0 and 11.
+- Each address line has a 150-character limit and each manual geographical name has a 100-character limit. A PIN code must contain six digits and start with 1–9.
+- Residence duration uses non-negative integer years and integer months from 0 to 11. Once date of birth and duration are both saved, changing either checks that duration fits within the student's age in completed UTC calendar months. Account activation repeats this check.
 
-Exact required address lines and manual address field constraints will be finalized during database and API design.
+The approved address variants are in the [database design](DATABASE_DESIGN.md#address-entities). The supported state and union territory list for rollout remains pending.
 
 ## 8. Class of vehicle selection
 
 - Students must select at least one vehicle class.
 - Support multiple vehicle classes.
-- Use existing active VEHICLE_CLASS master data options.
+- Use active VEHICLE_CLASS Master Data options for new selections and preserve historical approved references after deactivation.
 - Prevent duplicate selections.
 - Validate selected references on the backend.
 - Existing seed definitions include `LMV`, `MCWG`, `MCWOG`, and `TRANS`.
@@ -199,14 +287,14 @@ Mobile verification is mandatory for completed student registration.
 - Verified mobile ownership must be established before mobile-only account activation.
 - One verified student login mobile number cannot belong to multiple student accounts.
 
-### Proposed security policy pending technical approval
+### Approved OTP policy
 
 - Six-digit cryptographically generated OTP.
 - Five-minute validity.
 - Sixty-second resend interval.
 - Maximum four resends after the initial send.
 - Maximum five incorrect verification attempts per challenge.
-- Invalidate previous OTP challenges when a replacement is issued.
+- Enforce one live OTP challenge per subject, purpose, and channel. Preserve the last valid OTP through its own validity period when the fifth reserved send starts recovery.
 - Store OTPs using a keyed cryptographic hash rather than plaintext.
 - Enforce single-use verification.
 - Maintain persistent aggregate limits across challenges and resends.
@@ -214,7 +302,7 @@ Mobile verification is mandatory for completed student registration.
 - Use purpose-specific verification challenges.
 - Use a provider-independent SMS service interface.
 
-SMS provider selection, costs, DLT requirements, aggregate rate limits and exact challenge persistence remain unresolved.
+The approved limits and challenge persistence are recorded in the [database design](DATABASE_DESIGN.md#otp-policy-and-retention). SMS provider selection, costs, DLT requirements and exact proof-binding construction remain unresolved.
 
 ## 10. Student verification lifecycle
 
@@ -253,30 +341,30 @@ Approved students may update permitted non-sensitive information directly.
 
 Sensitive changes require a separate review or verification process.
 
-Proposed sensitive fields include:
+Sensitive profile changes require review. The approved V1 field rules are recorded in the [database design](DATABASE_DESIGN.md#profile-change-requests). They include:
 
 - Applicant name.
 - Date of birth.
 - Gender.
-- Identification information.
 - Identification marks.
 - Present and permanent addresses.
 - Primary mobile number.
 - Registered email address.
-- Profile photo or identification documents.
 
-Proposed directly editable fields include:
+Directly editable fields are:
 
 - Educational qualification.
 - Blood group.
 - Emergency contact number.
 - Landline number.
 
-Mobile changes require proof of ownership of the replacement number. Email changes require an appropriate verification mechanism.
+Email and mobile replacements follow the sensitive-change review policy and require current password confirmation and verification of the exact replacement contact. Successful replacement revokes all existing authenticated sessions and requires fresh login.
 
-The exact sensitive-field classification and verification requirements must be approved during technical design.
+Mobile and email use separate contact replacement request types. Email replacement is deferred until secure email verification is implemented. Profile photos and identification documents belong to the future Documents module.
 
 Existing approved profile information remains effective while a change request is pending.
+
+The previous mobile remains reserved until successful authorized replacement. Blocking a Student account preserves ownership of its verified mobile.
 
 Do not overwrite approved information before the relevant change request is approved.
 
@@ -312,7 +400,7 @@ Student registration must not bypass mandatory document validation.
 - Ensure staff-assisted activation cannot expose student credentials.
 - Maintain appropriate review and change-request audit information.
 
-Exact draft expiry, recovery, concurrency and transaction mechanisms remain pending.
+Draft validity, scope and recovery rules are approved. Exact transaction context and cross-collection concurrency safeguards remain pending implementation design.
 
 ## 14. Scope exclusions
 
@@ -334,22 +422,13 @@ These will be handled in their respective future phases or modules.
 
 ## 15. Pending design decisions
 
-- Collection boundaries and ownership.
-- Nullable email support and index migration.
-- Technical enforcement of verified mobile uniqueness.
-- Registration draft and restricted session architecture.
-- Staff-assisted activation handoff.
-- Draft expiry and recovery.
-- Existing student profile initialization.
-- OTP challenge and persistent rate-limit persistence.
+- Actual MongoDB index compatibility, backup tooling and legacy session eligibility.
+- OTP binding digest construction and handoff proof rotation.
+- Secure first-time mobile attachment versus replacement.
 - SMS provider and configuration.
 - Sensitive identification data handling.
-- Profile change request structure.
-- Transaction and concurrency boundaries.
-- Exact API contracts.
+- Exact transaction context and cross-collection concurrency safeguards.
+- Long-term audit retention and sensitive-data protection.
+- Controlled Indian state and union territory data.
+- Provisional API details for first-time mobile attachment, initial replacement proof, handoff proof binding, record-level staff authorization, and review request concurrency. [API contracts](API_CONTRACTS.md)
 - Legal verification of driving eligibility and required documents.
-
-### Open workflow clarifications
-
-- Confirm which actor uploads documents and submits the registration in the staff-assisted workflow.
-- Confirm when self-registering mobile-only students set their password and when the account activates. The self-registration sequence places password entry at the start, while account activation requires verified mobile ownership. Draft access and restricted authentication remain pending.

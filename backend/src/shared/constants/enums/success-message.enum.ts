@@ -2,8 +2,13 @@ export enum SuccessMessage {
   LOGIN_SUCCESS = "Login successful",
   LOGOUT_SUCCESS = "Logout successful",
 
+  REGISTRATION_DRAFT_CREATED = "Registration draft created",
+  REGISTRATION_DRAFT_UPDATED = "Registration draft updated",
+  REGISTRATION_OTP_DELIVERY = "OTP delivery processed",
+  REGISTRATION_CONTACT_VERIFICATION = "Contact verification processed",
   OTP_SENT = "OTP sent successfully",
   OTP_VERIFIED = "Phone number verified successfully",
+  OTP_PROOF_VERIFIED = "OTP verified successfully",
 
   STUDENT_CREATED = "Student created successfully",
   STUDENT_UPDATED = "Student updated successfully",

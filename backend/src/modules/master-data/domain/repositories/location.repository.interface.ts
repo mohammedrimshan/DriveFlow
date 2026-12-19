@@ -1,6 +1,7 @@
 import type { ILocation } from "../entities/location.entity.js";
 import type { LocationType } from "../../../../shared/constants/enums/index.js";
 import type { IBaseRepository } from "../../../../shared/interfaces/base.repository.interface.js";
+import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 
 export type CreateLocation = Omit<
   ILocation,
@@ -27,5 +28,6 @@ export interface ILocationRepository
 
   findByIds(
     ids: string[],
+    context?: ITransactionContext,
   ): Promise<ILocation[]>;
 }

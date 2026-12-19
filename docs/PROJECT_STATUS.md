@@ -11,23 +11,173 @@
 
 ## Current module
 
-Student Registration and Profile Management is in design. The Authentication module already supports Student account registration. The broader student registration and profile workflow is the scope of the current design phases.
+The Student self-registration backend has passed runtime and API checks through the completed draft at revision 5. End-to-end activation through the frontend and login verification for newly registered students remain pending. The Authentication module also supports legacy Student account registration. Staff-assisted registration, review, and profile change workflows remain outside the current implementation.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Requirements and business rules | Completed |
 | 2 | Existing implementation review | Completed |
-| 3 | Database design and relationships | Next |
-| 4 | API contract design | Pending |
-| 5 | Domain layer | Pending |
-| 6 | Infrastructure layer | Pending |
-| 7 | Application layer | Pending |
-| 8 | Presentation layer | Pending |
-| 9 | Dependency injection and integration | Pending |
-| 10 | Testing and verification | Pending |
-| 11 | Documentation and Git workflow | Pending |
+| 3 | Database design and relationships | Completed, approved, and documented |
+| 4 | API Contracts | Routes and policies approved, documentation complete |
+| 5 | Domain Layer | Implemented |
+| 6 | Infrastructure layer | 6A–6D and coordinated Auth integration complete |
+| 7 | OTP, self-registration application layer, and Turnstile infrastructure | 7A–7C approved for offline development |
+| 8 | Presentation layer | Approved for offline development |
+| 9 | Dependency injection and integration | Approved for offline development |
+| 10 | Database migration, testing, and verification | 10A, 10B, 10B.1, and 10C completed |
+| 11 | Backend runtime and API testing | 11A–11E.2 recorded in Git Milestone 3. Remaining activation checks are listed below. |
+| 12 | Frontend Integration | VAHAN foundation, normal authentication, protected routes, role layouts and login/logout navigation are implemented. Phases 6.1–6.6 are approved. Phase 6.7 documentation and final review are complete, pending approval for Git Milestone 4. Student self-registration integration remains pending. |
 
-Student module implementation begins after approval of the database design and API contracts.
+All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
+
+Phase 8 approved the restricted registration cookie and session scopes, independent OTP results, the resend revision requirement, and contact-verified access to registration Master Data lookups. Phase 9 wires and mounts the approved routes behind `STUDENT_SELF_REGISTRATION_ENABLED` (default `false`). Local development uses explicitly configured mock email and SMS providers. Activation requires configured Turnstile verification. Offline tests use synthetic settings and provider doubles.
+
+### Git Milestone 2 — Students database migration
+
+- Verified backup integrity with SHA-256 and verified restoration of the original development database backup on MongoDB 7.0.14, replica set `rs0`.
+- Fixed undefined MongoDB index option serialization and added sanitized migration failure diagnostics. Interrupted migration recovery was tested successfully.
+- Isolated migration apply and read-only verification passed. An idempotency run produced zero additional changes. Migration apply and read-only verification also passed on the original development database.
+- Created six collections and 18 custom indexes, safely retired `email_1`, backfilled three existing users with `securityVersion`, and created one `LEGACY` student profile. Six unversioned legacy sessions were left unchanged and require fresh login.
+- The final development database contains 10 collections, 2,143 documents, and 37 indexes. Verification reported zero migration blockers and zero incompatible indexes.
+- All 91 offline unit tests and the backend, scripts, and tests TypeScript checks passed during milestone validation.
+
+### Git Milestone 3 — Backend runtime and registration draft verification
+
+| Phase | Verified result |
+| --- | --- |
+| 11A | Backend startup and feature flag checks passed. |
+| 11B | Existing authentication regression checks passed. |
+| 11C | Dual OTP registration passed using mock providers. |
+| 11D | Personal details, structured Kerala addresses, same-as-present address copying, and multiple vehicle class selections persisted successfully. |
+| 11E.1 | Self-registration validation hardening implemented. |
+| 11E.2 | Restricted registration session isolation and anonymous access rejection passed. |
+
+Final registration draft verification passed at revision 5. Milestone validation reported 139 passing automated tests across 12 test files, comprising 111 unit tests and 28 integration tests. Backend, scripts, and test TypeScript checks reported no errors.
+
+### Frontend foundation and VAHAN migration
+
+The frontend uses React, strict TypeScript, Vite, pnpm, Tailwind CSS v4, and shadcn/ui. Features use kebab-case filenames and share design primitives through `src/shared/`. The VAHAN landing and sign-in pages were migrated from the Claude reference. The fixed VAHAN theme is a permanent project decision for public, student, staff, and admin interfaces. Theme switching and persistence are out of scope. [Frontend setup](../frontend/README.md)
+
+Route-based code splitting separates landing and sign-in. Motion uses `LazyMotion` and respects reduced-motion preferences. The sign-in Lottie lane loads on demand and shows a static poster for reduced motion. DriveFlow uses an original lane animation because the reference asset's licence could not be verified. The runtime logo is lossless WebP with verified decoded pixel equivalence, and the original PNG is retained.
+
+Entry JavaScript fell from **738.96 kB to 378.60 kB**, and its gzipped size fell from **234.12 kB to 127.21 kB**. Independent terminal verification passed TypeScript, ESLint, production build, frozen install, and dependency audit. The audit reported no known dependency vulnerabilities. Production latency remains unmeasured.
+
+### Public media and Redux
+
+Phase 4.1 is complete and approved. The public Cloudinary foundation delivers the responsive BMW landing hero with eager, high-priority loading and a dark fallback. It uses versioned URLs and browser format negotiation. Branding and the sign-in animation remain local.
+
+Phase 4.2 is independently verified with `@reduxjs/toolkit@2.16.0` and `react-redux@9.3.1`. The store, typed hooks, and application provider passed verification. The Phase 4.4 baseline measured **385.87 kB** for entry JavaScript and **130.02 kB** gzipped.
+
+### Frontend implementation and roadmap
+
+Phase 4.5A implements the HTTP session-boundary correction and Phase 4.5B independently verified all 27 HTTP tests. The original stale-success regression now passes. The offline suite also covers refresh-disabled reads, protected mutations, replays, stale failures, confirmed expiration and logout. Phase 4.5C RTK Query integration is independently verified.
+
+Phase 5.1 implements login and current-user confirmation. Registration and password recovery remain unintegrated. Redux Toolkit serves shared client state. Phase 4.5C provides independent normal and registration RTK Query slices with guarded Axios base queries, generation-based cache isolation, expiration cleanup and serialized transition helpers. Credential-bearing operations use ephemeral guarded Axios services outside Redux. The retained regression commands are documented in the README.
+
+1. Review and approve Phase 6.7 and Git Milestone 4.
+2. Consider a separately approved frontend bundle optimization phase.
+3. Integrate student self-registration in Phase 7 after approval.
+
+Remaining live verification includes the specific Phase 5.3 and Phase 6 limitations below and Phase 7 restricted registration cookie and cache isolation. Super Admin login has been verified in Phase 6.6. Live verified-mobile sign-in remains deferred.
+
+Phase 4.5C implementation verification passed 27 HTTP and 14 RTK Query tests. TypeScript, ESLint, production build, frozen install, dependency audit and whitespace checks passed. The public browser verification recorded zero API requests without API configuration. The build measured 535.37 kB entry JavaScript and 180.53 kB gzipped. Vite reported a chunk size warning at the existing 500 kB threshold.
+
+Phase 4.6 implements on-demand Axios transport loading while preserving the synchronous Redux store and session coordination. Entry JavaScript measured 470.38 kB (157.30 kB gzipped), below the existing warning threshold. All 42 foundation tests passed independent verification. Frontend Git Milestone 2 is complete at approved commit `4ca4986`.
+
+Phase 5.1 independently passed all 52 regression tests. Staff and student live login, invalid-password API and UI feedback, HttpOnly SameSite=Lax cookies, credential-free browser storage and authenticated current-user HTTP 200 after browser reload were verified. Super Admin login was subsequently verified in Phase 6.6. Live mobile login is deferred to Phase 7 because a verified mobile student test account is unavailable.
+
+Phase 5.2 implements one-time application initialization, retained current-user subscription, recoverable restoration errors, serialized logout and independent account cache cleanup. All 52 existing tests and seven additional lifecycle tests passed implementation verification. Live anonymous reload in Edge at 390 px and 1440 px made one current-user and one refresh request (both HTTP 401), then displayed the login form. Controlled browser cookie experiments confirmed refresh before logout and replacement login, receipt of the rotated synthetic cookie, stale-response rejection, cookie clearing and preservation of replacement cookies. Subsequent authorized authenticated live verification passed. Phase 6 subsequently implemented protected routes and minimal dashboards.
+
+TypeScript, ESLint, production build, frozen install, audit and whitespace checks passed. Phase 5.2 entry JavaScript measured 471.60 kB (157.78 kB gzipped), compared with the approved 471.07 kB baseline. The separately loaded authentication lifecycle chunk is 83.62 kB and the login route chunk is 48.35 kB. Session initialization now loads the lifecycle module and API transport when checking cookies. Independent verification and approval are complete.
+
+Subsequent Phase 5.2 live verification demonstrated automatic refresh, obsolete refresh-token rejection, session restoration, logout and single-flight refresh across five concurrent protected requests. Phase 5.2A.1 reviewed the lost-refresh-response revocation limitation and Phase 5.2A.2 approved session-scoped revocation.
+
+Phase 5.2A.3 implements atomic revocation of the original versioned session using verified, unexpired refresh JWT claims, including obsolete tokens. Refresh authorization retains mandatory current-hash matching. Legacy current-hash cleanup, existing cookies and session isolation are preserved. No schema or index changes are required. Expired obsolete tokens cannot revoke sessions. Unexpired stolen obsolete tokens can revoke only their original session and cannot obtain access or refresh credentials.
+
+Phase 5.2A.3 automated verification passed 126 unit tests and 42 integration tests (168 total), up from 111 unit and 28 integration tests. Source, scripts and test TypeScript checks and backend build passed. Tests exercised lost refresh responses, both refresh/logout write orders, five concurrent rotations, forged and expired credentials, conditional revocation predicates, database failure propagation, separate device sessions, legacy cleanup, password change, isolated admin reset and registration-session isolation. Integration tests ran through the guarded local `driveflow_test` database setup. Phases 5.2 and 5.2A are completed and approved after independent verification of 168/168 backend tests, 59/59 frontend tests, 14/14 live backend security assertions and 7/7 final frontend regression assertions.
+
+Phase 5.3.1 architecture is approved. Phase 5.3.2 implements browser-wide normal authentication coordination using Web Locks, validated BroadcastChannel notifications and minimal shared storage metadata. It preserves local single-flight refresh, guards protected transport, coordinates cookie-writing operations, invalidates obsolete account caches, rechecks missed events and requires explicit recovery from interrupted authentication mutations. Restricted registration remains isolated. Student activation still returns `activated: true` and `loginRequired: true` without establishing normal auth cookies. Unsupported browser coordination fails safely and a canonical frontend origin is required.
+
+Phase 5.3.2 implementation verification passed 73/73 frontend tests (59 existing and 14 new). The new suite exercises concurrent refresh, queued rate-limited refresh suppression, logout and account replacement races, lock ordering and cancellation, interrupted operations, unsupported coordination, missed notifications, credential-free metadata and mocked browser lifecycle integration with restricted-cache isolation. TypeScript, ESLint, production build, frozen lockfile installation and supply-chain policy checks passed. The audit reported no known vulnerabilities. Entry JavaScript increased from 471.60 kB to 477.99 kB and gzip from 157.78 kB to 159.79 kB. The build remains below the 500 kB warning threshold.
+
+### Phase 5.3.5 final authentication verification
+
+The current normal authentication implementation is complete. The independently supplied Phase 5.3.5 results below are the historical authentication baseline, and that phase is approved.
+
+| Verification | Result |
+| --- | --- |
+| Backend automated tests | 168/168 passed |
+| Frontend automated tests | 73/73 passed |
+| Live backend security assertions | 14/14 passed |
+| Frontend session lifecycle regression | 7/7 passed |
+| Live login synchronization | Passed |
+| Live logout synchronization | Passed |
+| Live concurrent refresh deduplication | Verified |
+| Live account identity switching | Passed |
+| Live inactive-tab identity restoration | Passed |
+| Live new-tab authentication restoration | Passed |
+| Live independent browser-profile isolation | Passed |
+
+Remaining authentication limitations and deferred verification:
+
+- Interrupted-refresh recovery has automated coverage and remains unconfirmed in live testing.
+- Full Redux cache eviction and genuine suspended-tab recovery have not been independently verified in a live browser. Inactive-tab restoration has passed.
+- Live registration-session isolation is deferred to Phase 7.
+- Expired obsolete refresh-token revocation remains deferred. Existing strict JWT expiry validation remains in effect.
+- Cross-tab coordination requires supported browser APIs, reliable shared storage, a secure context and a canonical frontend origin.
+
+### Phase 6.7 final frontend routing verification
+
+Phases 6.1 through 6.6 are approved. The frontend implements centralized route policies and exhaustive dashboard mapping for Student, Staff and Super Admin accounts. AuthGuard, GuestOnlyGuard and RoleGuard enforce public, guest-only and protected route boundaries through the existing lifecycle and RTK Query identity. Registered intended-route identifiers are allowlisted and role checked. Role layouts use an account-generation-keyed dashboard shell, accessible responsive drawer, actual account information, and lazy-loaded dashboard pages. Authentication navigation uses replace transitions and clears consumed intended state. Cross-tab account changes re-evaluate route authorization, while ordinary refresh preserves layout state. The fixed VAHAN theme and separate registration session remain in place. Backend authorization continues to enforce API access independently of the frontend guards.
+
+| Verification | Developer-confirmed result | Phase 6.7 Codex rerun |
+| --- | --- | --- |
+| Frontend automated tests | 120/120 passed | 120/120 passed |
+| TypeScript | Passed | Passed |
+| ESLint | Passed | Passed |
+| Production build | Passed | Passed |
+| Live browser scenarios | 14/14 passed | Developer results recorded only |
+
+The developer independently confirmed the following live scenarios in Phase 6.6. Codex did not execute these live tests during Phase 6.7.
+
+| # | Live browser scenario | Developer-confirmed result |
+| --- | --- | --- |
+| 1 | Anonymous protected-route access | Passed |
+| 2 | Super Admin login and dashboard | Passed |
+| 3 | Staff login and dashboard | Passed |
+| 4 | Student login and dashboard | Passed |
+| 5 | Cross-role unauthorized access | Passed |
+| 6 | Guest-only route enforcement | Passed |
+| 7 | Session restoration after reload | Passed |
+| 8 | Intended-route restoration | Passed, subject to limitation below |
+| 9 | Logout and browser back-button security | Passed |
+| 10 | Cross-tab logout | Passed |
+| 11 | Cross-tab account replacement | Passed, sequential logout and login |
+| 12 | Mobile responsiveness and accessibility | Passed, scoped checks |
+| 13 | Failed login and form-state preservation | Passed |
+| 14 | Production build routing | Passed, local Vite preview |
+
+Verification limitations:
+
+- Each role currently has a single dashboard destination. Live intended-route restoration is indistinguishable from default dashboard navigation. Automated resolver tests cover destination authorization and fallback.
+- Live guest-only enforcement used Super Admin as the representative account.
+- Missing access-token recovery was simulated by deleting the access cookie. Natural access-token expiry was not awaited.
+- Live cross-tab account replacement used sequential logout and login. Direct atomic replacement remains unverified live.
+- Mobile testing used Chrome device emulation with the shared Staff dashboard shell. Keyboard checks covered navigation and interaction but do not constitute a comprehensive accessibility audit.
+- Production routing used local Vite preview. Actual production hosting, HTTPS, secure-cookie configuration, hosting SPA fallback and real-world performance remain unverified.
+- All Phase 5.3 authentication limitations above remain in effect, along with live registration-session isolation and other deferred Students work below.
+
+The final production build reproduced the previous measurements of 483.62 kB entry JavaScript (161.40 kB gzipped), 47.54 kB login (16.97 kB gzipped), 85.72 kB authentication lifecycle (25.04 kB gzipped), 34.77 kB dashboard shell (12.17 kB gzipped) and 46.83 kB CSS (9.10 kB gzipped). The entry exceeds the preferred 450 kB target by 33.62 kB and remains below the 500 kB chunk warning threshold. Local build sizes do not establish production latency or responsiveness. The in-memory module review supports a separate optimization phase, with Motion's eager features and class-merging/UI import boundaries as initial candidates. Both RTK Query cache boundaries and session security must be preserved. See the [frontend bundle review](../frontend/README.md#phase-67-bundle-review) for estimates and risks.
+
+Phase 6.7 is complete within its documentation and review scope. The current frontend navigation milestone is ready for Git Milestone 4 approval. Phase 7 implementation has not begun.
+
+### Remaining Students work
+
+- Verify real Turnstile, atomic account activation through the frontend, email and mobile login for newly registered students, replay attempts with old credentials, and the remaining activation security checks.
+- Verify live OTP delivery and implement a production SMS provider and shared atomic CAPTCHA replay protection.
+- Decide the landline format and the compatibility policy for legacy email-only registration.
+- Confirm the rollout region list for manual addresses. Local development uses an explicitly configured allowlist of supported Indian regions outside Kerala.
+- Complete staff-assisted registration, student review, profile change workflows, and other deferred Students features. Final student application submission remains disabled until Documents integration.
 
 ## Future work
 
@@ -41,7 +191,6 @@ Student module implementation begins after approval of the database design and A
 - Practice sessions.
 - Progress tracking.
 - Administrative dashboard.
-- React and TypeScript frontend.
 - Production deployment.
 
 ## Known baseline

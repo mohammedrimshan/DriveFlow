@@ -10,9 +10,10 @@ export class UserMapper {
     return {
       id: document._id.toString(),
 
-      email: document.email,
+      email: document.email ?? null,
       phone: document.phone,
       passwordHash: document.passwordHash,
+      securityVersion: document.securityVersion,
 
       role: document.role,
       accountStatus: document.accountStatus,

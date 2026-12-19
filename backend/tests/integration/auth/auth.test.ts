@@ -78,6 +78,7 @@ describe("Authentication API Integration", () => {
       });
 
       expect(user).not.toBeNull();
+      expect(user?.securityVersion).toBe(1);
 
       expect(user?.role).toBe(UserRole.STUDENT);
 

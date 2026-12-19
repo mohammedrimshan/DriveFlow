@@ -26,6 +26,11 @@ const envSchema = z
       .regex(/^\/[a-zA-Z0-9/_-]+$/)
       .default("/api/v1"),
 
+    STUDENT_SELF_REGISTRATION_ENABLED: z.stringbool({
+      truthy: ["true"],
+      falsy: ["false"],
+    }).default(false),
+
     // Database Configuration
 
     MONGODB_URI: z

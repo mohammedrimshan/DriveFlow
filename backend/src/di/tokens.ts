@@ -1,4 +1,34 @@
+const transactionManagerToken = Symbol("MongoTransactionManager");
+
 export const DI_TOKENS = {
+  TRANSACTION_MANAGER: transactionManagerToken,
+  OTP: {
+    CHALLENGE_REPOSITORY: Symbol("OtpChallengeRepository"),
+    RATE_LIMIT_REPOSITORY: Symbol("OtpRateLimitRepository"),
+    SECURITY: Symbol("OtpSecurityService"),
+    SMS: Symbol("SmsService"),
+    EMAIL: Symbol("EmailOtpService"),
+    RATE_LIMITS: Symbol("OtpRateLimits"),
+    ISSUER: Symbol("OtpIssuer"),
+    PROOFS: Symbol("OtpProofConsumptionService"),
+    GENERATE: Symbol("GenerateOtpUseCase"),
+    RESEND: Symbol("ResendOtpUseCase"),
+    VERIFY: Symbol("VerifyOtpUseCase"),
+  },
+  STUDENTS: {
+    DRAFT_REPOSITORY: Symbol("StudentRegistrationDraftRepository"),
+    SESSION_REPOSITORY: Symbol("RegistrationDraftSessionRepository"),
+    PROFILE_REPOSITORY: Symbol("StudentProfileRepository"),
+    CREDENTIALS: Symbol("RegistrationCredentialService"),
+    CAPTCHA: Symbol("CaptchaVerificationService"),
+    ACCESS: Symbol("SelfRegistrationAccessService"),
+    VALIDATION: Symbol("SelfRegistrationValidation"),
+    CREATE: Symbol("CreateSelfRegistrationDraftUseCase"),
+    GET: Symbol("GetSelfRegistrationDraftUseCase"),
+    CONTACT_OTP: Symbol("SelfRegistrationOtpUseCase"),
+    SAVE: Symbol("SaveSelfRegistrationStepUseCase"),
+    ACTIVATE: Symbol("ActivateSelfRegistrationUseCase"),
+  },
   AUTH: {
     USER_REPOSITORY: Symbol("UserRepository"),
 
@@ -7,6 +37,8 @@ export const DI_TOKENS = {
     PASSWORD_SERVICE: Symbol("PasswordService"),
 
     TOKEN_SERVICE: Symbol("TokenService"),
+
+    TRANSACTION_MANAGER: transactionManagerToken,
 
     REGISTER_ACCOUNT_USE_CASE: Symbol("RegisterAccountUseCase"),
 

@@ -1,6 +1,8 @@
 import type { HydratedDocument } from "mongoose";
 
 import { BaseRepository } from "../../../../infrastructure/database/repositories/base.repository.js";
+import { getMongoSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
+import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 
 import type { MasterDataType } from "../../../../shared/constants/enums/index.js";
 
@@ -65,6 +67,12 @@ export class MasterDataRepository
     return document
       ? this.toEntity(document)
       : null;
+  }
+
+  override async findById(id: string, context?: ITransactionContext): Promise<IMasterData | null> {
+    const document = await this.model.findById(id)
+      .session(getMongoSession(context, this.model.db)).exec();
+    return document === null ? null : this.toEntity(document);
   }
 
   async findAll(

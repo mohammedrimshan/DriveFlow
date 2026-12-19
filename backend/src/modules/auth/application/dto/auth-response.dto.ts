@@ -7,7 +7,7 @@ import type {
 export interface IAuthUserDTO {
   id: string;
 
-  email: string;
+  email: string | null;
   phone: string | null;
 
   role: UserRole;

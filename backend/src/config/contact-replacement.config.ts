@@ -1,0 +1,3 @@
+export const CONTACT_REPLACEMENT_CONFIG = {
+  CONFIRMATION_VALIDITY_MS: 7 * 24 * 60 * 60 * 1000,
+} as const;

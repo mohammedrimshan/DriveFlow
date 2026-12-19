@@ -4,6 +4,7 @@ export interface ISession {
   userId: string;
 
   refreshTokenHash: string;
+  securityVersion: number;
 
   expiresAt: Date;
   revokedAt: Date | null;

@@ -7,6 +7,7 @@ import {
 } from "tsyringe";
 
 import { DI_TOKENS } from "../tokens.js";
+import type { ITransactionManager } from "../../shared/interfaces/transaction-manager.interface.js";
 
 // Domain interfaces
 
@@ -193,7 +194,8 @@ export const registerAuthDependencies = (
           ),
           c.resolve<ITokenService>(
             TOKENS.TOKEN_SERVICE
-          )
+          ),
+          c.resolve<ITransactionManager>(DI_TOKENS.TRANSACTION_MANAGER)
         ),
     }
   );
@@ -212,7 +214,10 @@ export const registerAuthDependencies = (
           ),
           c.resolve<ITokenService>(
             TOKENS.TOKEN_SERVICE
-          )
+          ),
+          c.resolve<IUserRepository>(
+            TOKENS.USER_REPOSITORY
+          ),
         ),
     }
   );
@@ -272,7 +277,8 @@ export const registerAuthDependencies = (
           ),
           c.resolve<IPasswordService>(
             TOKENS.PASSWORD_SERVICE
-          )
+          ),
+          c.resolve<ITransactionManager>(DI_TOKENS.TRANSACTION_MANAGER)
         ),
     }
   );

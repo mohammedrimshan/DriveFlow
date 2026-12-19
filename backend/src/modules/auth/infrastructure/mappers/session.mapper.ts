@@ -13,6 +13,7 @@ export class SessionMapper {
       userId: document.userId.toString(),
 
       refreshTokenHash: document.refreshTokenHash,
+      securityVersion: document.securityVersion,
 
       expiresAt: document.expiresAt,
       revokedAt: document.revokedAt,
