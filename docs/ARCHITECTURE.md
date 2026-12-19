@@ -2,7 +2,7 @@
 
 ## Implemented backend
 
-DriveFlow is a driving-school ERP built as a modular monolith. One Node.js process hosts the Express 5 API and connects to MongoDB through Mongoose. The server connects to the database, registers dependencies, and starts listening. Express mounts Health, Authentication, and Master Data under the configurable API prefix, which defaults to `/api/v1`.
+DriveFlow is a driving-school ERP built as a modular monolith. One Node.js process hosts the Express 5 API and connects to MongoDB through Mongoose. The server connects to the database, registers dependencies, and starts listening. Express mounts Health, Authentication, and Master Data under the configurable API prefix, which defaults to `/api/v1`. Existing legacy self-registration routes and restricted Master Data access are mounted when student self-registration is explicitly enabled.
 
 The backend uses strict TypeScript with NodeNext modules, Zod for validation, TSyringe for dependency injection, jsonwebtoken for JWTs, and bcrypt for password hashing. Morgan and Winston handle HTTP and application logging. pnpm manages dependencies using the backend package manifest and lockfile. TypeScript compiles the production entry point, and tsx runs development and maintenance scripts. [Package manifest](../backend/package.json)
 
@@ -49,6 +49,45 @@ India-wide PIN code lookup calls an external postal API. The adapter applies a t
 ## Testing architecture
 
 Vitest runs in Node.js. Unit tests cover JWT and password services, test configuration, and smoke checks. Supertest exercises the Express app in API integration tests, and MongoDB integration tests use dedicated setup and cleanup hooks. Vitest runs files serially to avoid interference with the shared test database. V8 coverage is available. Dedicated automated Master Data tests are pending. [Vitest configuration](../backend/vitest.config.ts) · [Integration setup](../backend/tests/setup/integration-setup.ts)
+
+## Phase 7.3A — Revised SMS OTP infrastructure
+
+The OTP domain, application and infrastructure layers are complete and approved. The revised internal contract supports `STUDENT_REGISTRATION`, `FORGOT_PASSWORD` and `CHANGE_PHONE_NUMBER`, with server-derived registration draft, password recovery session and profile change request subjects respectively. Historical purposes, unversioned records and legacy cryptographic formats retain their existing semantics. The existing dual-contact registration HTTP routes remain feature-flagged. Revised mobile-only registration, recovery and phone-change HTTP integration is pending.
+
+Revised challenges use policy version 2 and binding version 3. A dedicated HMAC-SHA-256 key protects six-digit codes, including leading zeros. Domain-separated digests bind the purpose, normalized destination, subject, parent session, applicable account and security version, parent-operation revision and authorization expiry. Code hashes also bind challenge identity and generation. Request correlation digests and random dispatch ownership digests use separate cryptographic domains. Generation increases monotonically, and the challenge revision is independent of the parent-operation revision. Digest comparisons use the existing constant-time utility. The application handles plaintext codes transiently during generation, dispatch and verification. The dedicated test provider and controlled development display are described below.
+
+The application layer coordinates four caller-owned transactions. The authoritative parent resolver contract must validate and fence the parent operation within the same transaction. Concrete registration, recovery and phone-change callers remain future work.
+
+| Boundary | Responsibility |
+| --- | --- |
+| A — Reservation | Revalidate parent authorization, atomically reserve persistent rate budgets and a pending candidate, retain request correlation and assign exclusive dispatch ownership. |
+| Provider dispatch | Dispatch only after confirmed reservation commit, outside retriable transaction callbacks. Bound delivery time to the pending and parent deadlines. Classify provider outcomes as accepted, failed or uncertain. |
+| B — Finalization | Revalidate authorization and current challenge state. Promote only the matching eligible candidate. Failed or uncertain replacement preserves the previous eligible code and its original expiry. |
+| C — Verification | Require the live generation, atomically record incorrect attempts and aggregate limits, and cancel pending delivery on success or locking. |
+| D — Proof consumption | Consume the bound, unexpired single-use proof in the same transaction as the authorized business operation. Failed business writes roll back consumption. |
+
+Duplicate request correlations cannot dispatch again or reserve the same budget twice. Pending candidates are ineligible for verification, and revoked, consumed or incompatible terminal states prevent late promotion. Bounded history retains correlations through authorization expiry. An ambiguous reservation commit prevents dispatch, and an ambiguous finalization cannot return an unconfirmed usable reference. External acceptance and interruption can remain uncertain. Exactly-once handset delivery is outside this guarantee.
+
+The revised persistence and rate-limit policy are detailed in the [database design](modules/students/DATABASE_DESIGN.md#phase-73a-revised-otp-persistence). The existing deployed database and historical migration remain separate from the revised schema definitions and isolated integration verification.
+
+### OTP providers and runtime configuration
+
+OTP registration is independent of student self-registration when explicitly configured. TSyringe retains the existing tokens and container-local instances. Equivalent registrations reuse the OTP graph, conflicting or incomplete registrations fail, and disabled child containers cannot inherit an active graph. Valid disabled configuration allows unrelated Auth, Master Data and Health services to operate. Enabled OTP requires validated SMS, email and key configuration and a transaction manager. Registration enabled with SMS disabled fails closed.
+
+| Runtime | `SMS_PROVIDER` | `SMS_DEV_SHOW_OTP` | Behavior |
+| --- | --- | --- | --- |
+| Development | `disabled` | `false` | OTP graph disabled |
+| Development | `mock` | `false` | Silent simulated acceptance |
+| Development | `mock` | `true` | Explicit local terminal output |
+| Test | `disabled` | `false` | OTP graph disabled |
+| Test | `fake` | `false` | Controlled test-only provider |
+| Production | `disabled` | `false` | SMS unavailable |
+
+The configuration accepts strict boolean strings and rejects unsupported combinations, including production simulation providers. Enabled OTP requires a dedicated `OTP_HASH_SECRET` containing 64 hexadecimal characters and distinct from the JWT secrets. Configure `EMAIL_OTP_PROVIDER` as `mock` in development, `fake` in tests, or `smtp` in development or production with validated SMTP settings. Production SMS has no available delivery adapter until Phase 7.3B implements 2Factor.
+
+Development plaintext display requires `NODE_ENV=development`, `SMS_PROVIDER=mock` and `SMS_DEV_SHOW_OTP=true`, plus explicit instance opt-in. The dedicated terminal adapter masks the phone number and isolates write errors without modifying shared stdout listeners. Overlapping pending writes return uncertainty without queuing plaintext. Mock acceptance describes simulated provider acceptance. Fake messages are bounded in test-only memory. Ordinary application logs and public responses exclude OTP codes and internal digests.
+
+The Phase 7.3A.6 audit corrections enforce mandatory active, owned transactions at the rate-limit boundary (A6-01), validate newly persisted legacy digests while preserving historical reads (A6-02), and isolate development terminal output error handling (A6-03). Automated coverage and normal Windows terminal smoke testing verified the corrections. Actual broken stdout was not reproduced during the smoke test. A6-04 remains a mandatory controlled-migration prerequisite. [Verification and outstanding work](PROJECT_STATUS.md#phase-73a-otp-infrastructure-completion)
 
 ## Implemented frontend
 
@@ -167,6 +206,6 @@ An in-memory bundle review with dotenv loading disabled and no output files writ
 
 Git Milestone 4 merged through PR #6 at commit `2e913a252b40d333ab6a246d9f88095ee9195ec4`. Developer-confirmed post-merge verification was completed on December 19, 2026. Results were 126/126 backend unit tests, 42/42 backend integration tests and 120/120 frontend regression tests, totaling 288/288. All backend TypeScript checks and production build and frontend TypeScript, ESLint and production build passed. The development server ran on port 5000 after resolving a `NODE_ENV` startup issue through PowerShell configuration without source changes. The developer confirmed `GET /api/v1/health` returned HTTP 200 with `success=true`, `server=UP`, and `database=CONNECTED`. Git verification recorded a clean working tree, passing whitespace check and synchronized `develop` with 0 commits ahead or behind its remote. These results describe the baseline before the documentation update. See the [post-merge verification record](PROJECT_STATUS.md#git-milestone-4--post-merge-verification) for details.
 
-The latest verified entry bundle is 483.62 kB (161.42 kB gzipped). The separate bundle optimization task remains deferred. Phase 7 — Student Self-Registration Frontend — is pending approval. Production registration must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy registration compatibility decision and remaining rollout security checks are resolved. Existing authentication, registration and production deployment limitations still apply.
+The latest verified entry bundle is 483.62 kB (161.42 kB gzipped). The separate bundle optimization task remains deferred. Phase 7.3A is complete and approved, with Git Milestone 5 in progress. Phase 7.3B is the next planned implementation phase. The revised student registration backend and frontend remain pending. Production registration must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy registration compatibility decision and remaining rollout security checks are resolved. Existing authentication, registration and production deployment limitations still apply. [Current roadmap](PROJECT_STATUS.md#revised-phase-7-roadmap)
 
 Future business modules and production deployment are tracked in [project status](PROJECT_STATUS.md). Their deployment topology remains to be defined.

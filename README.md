@@ -19,10 +19,11 @@ enrollment, payments and licence application tracking.
 - Kerala geographical hierarchy.
 - India-wide PIN code lookup.
 - External service integration and response validation.
+- Revised SMS OTP infrastructure (Phase 7.3A), including generation-specific protection, atomic rate limiting, proof consumption and development/test providers.
 
 ### Planned
 
-- Student registration and OTP verification.
+- Revised mobile-only student registration, course packages and admission approval. Revised OTP HTTP orchestration remains pending.
 - Student document management.
 - Course and enrollment management.
 - Payment and receipt management.
@@ -32,10 +33,10 @@ enrollment, payments and licence application tracking.
 
 ## Tech Stack
 
-- Frontend (planned): React, TypeScript.
+- Frontend: React, TypeScript, Vite, Tailwind CSS v4, Shadcn/UI, Redux Toolkit and RTK Query. See the [frontend README](frontend/README.md).
 - Backend: Node.js, Express.js, TypeScript.
 - Database: MongoDB, Mongoose.
-- Storage (planned): Cloudinary.
+- Public media: Cloudinary.
 - Validation: Zod.
 - Dependency Injection: TSyringe.
 - Authentication: JWT, bcrypt.
@@ -87,6 +88,23 @@ Never commit actual environment files or credentials.
 
 The LGD API key is optional for normal application startup and
 is required only when using the LGD API fetcher.
+
+### SMS OTP development configuration
+
+SMS defaults to `disabled`. The following are safe configuration choices for local development and automated tests.
+
+| Runtime | `SMS_PROVIDER` | `SMS_DEV_SHOW_OTP` |
+| --- | --- | --- |
+| Development | `disabled` or `mock` | `false` |
+| Development, explicit terminal display | `mock` | `true` |
+| Test | `disabled` or `fake` | `false` |
+| Production | `disabled` | `false` |
+
+Plaintext OTP terminal display requires `NODE_ENV=development`, `SMS_PROVIDER=mock` and `SMS_DEV_SHOW_OTP=true`. The mock displays a masked phone number and returns simulated acceptance. Real handset delivery is unavailable. The fake provider is test-only, with controlled outcomes and bounded in-memory recordings. Simulation providers are rejected in production, and the development mock is rejected in test runtimes.
+
+When enabling the OTP graph, supply a dedicated `OTP_HASH_SECRET` in the required 64-character hexadecimal format, separate from JWT secrets, and a compatible `EMAIL_OTP_PROVIDER`. Development supports `mock` or configured `smtp`; tests use `fake`; production SMTP requires validated settings. Keep all actual values in the local environment configuration. Production 2Factor SMS integration remains pending in Phase 7.3B.
+
+Phase 7.3A is complete and approved. Keep student registration disabled for production until the revised workflow, controlled database rollout and security prerequisites are completed. See [OTP architecture](docs/ARCHITECTURE.md#phase-73a--revised-sms-otp-infrastructure) and [project status](docs/PROJECT_STATUS.md#phase-73a-otp-infrastructure-completion).
 
 ### Start Development Server
 

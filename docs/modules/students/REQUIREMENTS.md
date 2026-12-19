@@ -1,6 +1,6 @@
 # Student Registration and Profile Management — Business Requirements
 
-This document records the confirmed requirements and decisions approved through Phase 4. Proposed policies, provisional contracts, and open decisions are marked in the relevant sections. Existing Student account registration belongs to Authentication. The onboarding and profile workflow described here is planned. [Database design](DATABASE_DESIGN.md) · [API contracts](API_CONTRACTS.md)
+This document retains the confirmed historical decisions approved through Phase 4 and Phase 6D, followed by the approved revised Phase 7 direction. Proposed policies, provisional contracts, and open decisions are marked in the relevant sections. Existing Student account registration belongs to Authentication. Phase 7.3A implements the revised OTP infrastructure. The revised onboarding, course package and admission workflows await implementation. [Database design](DATABASE_DESIGN.md) · [API contracts](API_CONTRACTS.md)
 
 ## 1. Module objective
 
@@ -114,6 +114,22 @@ Student onboarding must be completed before students can access protected drivin
 
 Decisions 1–99 are retained as the historical record. For the new self-registration flow, this revision supersedes mobile-only enrollment in decision 3, profile-first ordering in decision 10, and the mobile-only password and activation path in decisions 19 and 31. Legacy mobile-only accounts remain supported. The new flow moves the atomic account/profile creation in decision 22 to final activation. Decision 67 still requires normal login after activation and now applies to dual-contact self-registration. Decision 58 now applies independently per channel. The existing Auth endpoint from decision 99 remains a compatibility path pending a separate decision.
 
+### Phase 7 — Revised mobile-only registration
+
+The following business direction is approved for the revised student self-registration and admission workflow. Phase 7.3A provides the OTP infrastructure. Course packages, parent authorization, registration, payment confirmation and admission approval, and the frontend are scheduled in the [revised roadmap](../../PROJECT_STATUS.md#revised-phase-7-roadmap).
+
+1. Register students using their mobile number. Mobile OTP verification is mandatory, and student email verification is excluded from the revised registration requirement.
+2. Keep the verified mobile number read-only until an authorized restart or mobile-number change workflow is completed.
+3. Collect personal details, addresses and the selected course package in a unified form. Require password creation, password confirmation and CAPTCHA.
+4. Super Admin configures fixed course package prices. Student-facing responses and client storage must never expose course prices. The backend owns historical course price snapshots.
+5. Permit normal student login after successful registration and restrict the student dashboard until admission approval.
+6. An authorized Staff member or Super Admin confirms that full payment has been received before approving admission. The backend enforces payment confirmation and approval, including audit actor and timestamp information for these actions.
+7. Online payment gateways, installments, discounts and individual price overrides are outside the approved scope.
+
+This direction supersedes the Phase 6D dual-contact requirements for new registrations, the historical profile-first mobile verification order in decision 10, and vehicle-class-only selection as the revised onboarding flow. Existing email accounts and login behavior remain a compatibility concern. The current historical submission route remains disabled as recorded in decisions 7 and 99. The revised admission workflow will use the approved payment and admission requirements, with document collection and its relationship to admission awaiting a separate decision. Detailed Staff-assisted registration, rejection/resubmission and phone-change approval requirements remain unresolved. The legacy email-only registration compatibility policy also remains pending.
+
+The historical role, profile, address and workflow descriptions below remain available for compatibility and migration context. Where they conflict with the revised direction above, the revised requirements govern future mobile-only registration implementation. No new registration endpoint or admission state transition is approved by this document alone.
+
 ## 3. User roles and permissions
 
 ### Student
@@ -148,6 +164,8 @@ Decisions 1–99 are retained as the historical record. For the new self-registr
 
 ## 4. Student self-registration workflow
 
+This is the historical Phase 6D dual-contact workflow, retained for the mounted legacy contracts and migration context. Phase 7 supersedes it for future self-registration with the revised mobile-only requirements above.
+
 1. Enter a valid email and Indian mobile number on the contact verification page. One Send OTP action initiates separate email and SMS deliveries using different six-digit codes.
 2. Submit both codes through one Verify & Continue action. Track outcomes independently and allow separate resends. A failure or resend on one channel leaves the other channel's valid state intact.
 3. Consume both valid bound proofs in one transaction and rotate to a contact-verified restricted session. Its authorization lasts at most 24 hours and cannot outlive the draft. Profile completion uses this grant after the OTP proofs have been consumed.
@@ -157,7 +175,7 @@ Decisions 1–99 are retained as the historical record. For the new self-registr
 
 A change to either contact invalidates its previous authorization. During contact verification the unchanged channel remains usable within its own limits. Profile completion allows no direct contact edits. Any restart of contact verification must revoke the elevated grant and require fresh authorization for a changed contact.
 
-The existing public email-only Auth endpoint stays available for compatibility. It can create a Student account outside the new dual-contact flow, so production rollout requires an explicit compatibility decision. Staff-assisted verification requirements are unchanged pending separate approval. [API contracts](API_CONTRACTS.md)
+The existing public email-only Auth endpoint stays available for compatibility. It can create a Student account outside the verified-contact flow, so production rollout requires an explicit compatibility decision. Staff-assisted verification requirements are historical and require separate reconciliation for the revised workflow. [API contracts](API_CONTRACTS.md)
 
 ## 5. Staff-assisted registration workflow
 
@@ -289,6 +307,8 @@ Mobile verification is mandatory for completed student registration.
 
 ### Approved OTP policy
 
+The rules below describe the historical OTP policy. The revised policy applies to canonical SMS purposes and requires generation-specific verification, a maximum ten-minute proof bounded by parent authorization, and a five-send rolling hourly normalized-phone limit. The historical hourly destination ceiling remains 10; revised daily sends are capped at 20 and aggregate incorrect attempts at 10 per 30 minutes. The five-minute OTP lifetime, 30-second pending delivery timeout, 60-second resend cooldown, five sends per cycle, five incorrect attempts per generation and 30-minute recovery period are retained in the revised design. Failed or uncertain replacement preserves any previous eligible code through its existing expiry.
+
 - Six-digit cryptographically generated OTP.
 - Five-minute validity.
 - Sixty-second resend interval.
@@ -298,11 +318,11 @@ Mobile verification is mandatory for completed student registration.
 - Store OTPs using a keyed cryptographic hash rather than plaintext.
 - Enforce single-use verification.
 - Maintain persistent aggregate limits across challenges and resends.
-- Never log OTP values.
+- Never log OTP values through ordinary application logging. The revised development-only terminal simulation is an explicitly authorized exception under the configuration documented in [architecture](../../ARCHITECTURE.md#otp-providers-and-runtime-configuration).
 - Use purpose-specific verification challenges.
 - Use a provider-independent SMS service interface.
 
-The approved limits and challenge persistence are recorded in the [database design](DATABASE_DESIGN.md#otp-policy-and-retention). SMS provider selection, costs, DLT requirements and exact proof-binding construction remain unresolved.
+The historical limits and challenge persistence are recorded in the [database design](DATABASE_DESIGN.md#otp-policy-and-retention). Revised binding and persistence infrastructure are implemented as described in the [Phase 7.3A design](DATABASE_DESIGN.md#phase-73a-revised-otp-persistence). Production 2Factor delivery, provider requirements and actual workflow authorization remain pending.
 
 ## 10. Student verification lifecycle
 
@@ -333,7 +353,7 @@ Detailed enforcement of these transitions remains pending technical design.
 
 Final submission must validate all required information, mobile verification and document requirements.
 
-Do not enable final submission until the Documents module is integrated. Do not introduce a temporary verification bypass.
+The historical final submission route remains disabled until its Documents dependency is resolved. The revised admission process requires the approved full-payment confirmation and authorized approval. Detailed document, rejection and resubmission requirements remain pending for the revised workflow. Verification bypasses are prohibited.
 
 ## 11. Approved profile management
 
@@ -423,9 +443,9 @@ These will be handled in their respective future phases or modules.
 ## 15. Pending design decisions
 
 - Actual MongoDB index compatibility, backup tooling and legacy session eligibility.
-- OTP binding digest construction and handoff proof rotation.
+- Historical handoff proof rotation and revised registration, password recovery and phone-change parent authorization integration. The revised OTP digest construction is implemented.
 - Secure first-time mobile attachment versus replacement.
-- SMS provider and configuration.
+- Production 2Factor SMS adapter, live delivery verification and rollout configuration.
 - Sensitive identification data handling.
 - Exact transaction context and cross-collection concurrency safeguards.
 - Long-term audit retention and sensitive-data protection.

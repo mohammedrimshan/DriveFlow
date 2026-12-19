@@ -8,10 +8,13 @@
 - Master Data module.
 - Country reference data and Kerala geographical hierarchy.
 - India-wide PIN code lookup.
+- Phase 7.3A revised SMS OTP infrastructure, approved after regression and security verification. Revised workflow integration remains pending.
 
 ## Current module
 
-The Student self-registration backend has passed runtime and API checks through the completed draft at revision 5. End-to-end activation through the frontend and login verification for newly registered students remain pending. The Authentication module also supports legacy Student account registration. Staff-assisted registration, review, and profile change workflows remain outside the current implementation.
+The historical dual-contact Student self-registration backend passed runtime and API checks through the completed draft at revision 5. Phase 7.3A now provides the verified revised SMS OTP infrastructure for the approved mobile-only registration direction. Revised registration, course packages, admission approval, password recovery and phone-change workflows remain pending. End-to-end activation through the frontend and login verification for newly registered students remain pending. The Authentication module also supports legacy Student account registration. Staff-assisted registration, review, and profile change workflows remain outside the current implementation.
+
+The following table preserves the original Students backend and frontend development milestones. The current revised Phase 7 sequence is recorded below.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
@@ -26,7 +29,7 @@ The Student self-registration backend has passed runtime and API checks through 
 | 9 | Dependency injection and integration | Approved for offline development |
 | 10 | Database migration, testing, and verification | 10A, 10B, 10B.1, and 10C completed |
 | 11 | Backend runtime and API testing | 11A–11E.2 recorded in Git Milestone 3. Remaining activation checks are listed below. |
-| 12 | Frontend Integration | VAHAN foundation, normal authentication, protected routes, role layouts and login/logout navigation are implemented. Frontend Phase 6 (6.1–6.7) is complete and merged through PR #6. Frontend Phase 7 — Student Self-Registration Frontend — remains pending. |
+| 12 | Frontend Integration | VAHAN foundation, normal authentication, protected routes, role layouts and login/logout navigation are implemented. Frontend Phase 6 (6.1–6.7) is complete and merged through PR #6. Revised Phase 7.3A is approved. Student self-registration frontend implementation is scheduled for Phase 7.7. |
 
 All 13 database design steps are complete. Phase 4 brings the total to 99 confirmed decisions. The approved route and policy design covers Auth, Students, and OTP. Contracts that still depend on unresolved proof binding, record-level authorization, or concurrency details are labeled provisional. [Student database design](modules/students/DATABASE_DESIGN.md) · [Student requirements](modules/students/REQUIREMENTS.md) · [API contracts](modules/students/API_CONTRACTS.md)
 
@@ -74,8 +77,8 @@ Phase 4.5A implements the HTTP session-boundary correction and Phase 4.5B indepe
 
 Phase 5.1 implements login and current-user confirmation. Registration and password recovery remain unintegrated. Redux Toolkit serves shared client state. Phase 4.5C provides independent normal and registration RTK Query slices with guarded Axios base queries, generation-based cache isolation, expiration cleanup and serialized transition helpers. Credential-bearing operations use ephemeral guarded Axios services outside Redux. The retained regression commands are documented in the README.
 
-1. Complete manual review and approval of the post-merge documentation update.
-2. Begin Phase 7 — Student Self-Registration Frontend — only after approval.
+1. Complete Git Milestone 5 for the approved Phase 7.3A infrastructure.
+2. Begin Phase 7.3B only after approval, following the [revised Phase 7 roadmap](#revised-phase-7-roadmap).
 3. Retain frontend bundle optimization as a separate deferred task requiring approval.
 
 Remaining live verification includes the specific Phase 5.3 and Phase 6 limitations below and Phase 7 restricted registration cookie and cache isolation. Super Admin login has been verified in Phase 6.6. Live verified-mobile sign-in remains deferred.
@@ -189,9 +192,66 @@ Git Milestone 4 and frontend Phase 6 are complete. PR #6 merged into `develop` a
 
 The development startup issue involving `NODE_ENV` was resolved through PowerShell environment configuration without source-code changes. The regression, runtime, health and Git results describe the developer-confirmed post-merge baseline. This documentation update introduces documentation-only working-tree changes for manual review. The latest verified entry bundle is 483.62 kB (161.42 kB gzipped). Bundle optimization remains deferred, with the preferred 450 kB target and 500 kB warning threshold unchanged.
 
-Phase 7 — Student Self-Registration Frontend — is the next pending implementation phase and requires approval. The production registration feature must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy email-only registration compatibility decision and remaining rollout security checks are resolved.
+The post-merge baseline preceded revised Phase 7 development. The production registration feature must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy email-only registration compatibility decision and remaining rollout security checks are resolved.
 
 Pre-merge review findings remain open within their respective scopes. Production rate limiting and reverse-proxy IP handling require verification. Mixed normal and restricted session cookies require live Master Data access testing because normal access-cookie precedence may reject a valid registration session. Persistence PIN code validation alignment, consistent Auth dependency injection and future `If-Match` CORS compatibility remain non-blocking follow-up work. The previous security and production verification limitations continue to apply.
+
+### Phase 7.3A OTP infrastructure completion
+
+Phases 7.3A.1–7.3A.6 are completed and developer-approved, covering domain policy, persistence and atomic repository operations, verification and proof consumption, delivery orchestration, mock SMS and DI, and final security corrections and regression verification. Git Milestone 5 is in progress on `feature/student-self-registration-frontend`.
+
+The developer confirmed all 26 consolidated verification steps passed, including backend, scripts and tests TypeScript checks, backend unit and integration suites, backend production build, frontend TypeScript, ESLint, regression tests and production build, complete whitespace checks and final Git inventory verification.
+
+| Regression inventory | Expected count | Verification evidence |
+| --- | ---: | --- |
+| Backend unit | 304 | Suite pass supported by successful fail-fast script |
+| Backend integration | 120 | Suite pass supported by successful fail-fast script |
+| Backend total | 424 | Expected inventory |
+| Frontend | 120 | Directly confirmed 120/120 passed |
+| Combined | 544 | Expected inventory |
+| New backend tests since Phase 6 | 256 | Expected increase from 168 |
+
+The supplied final terminal excerpt begins during frontend regression execution. Individual final backend test-count summaries were outside the excerpt. The 544-test inventory describes expected counts, with backend suite success supported by the developer-confirmed script completion.
+
+All seven Windows terminal smoke-test scenarios and twelve requirements passed. The actual default development writer displayed exactly three synthetic OTP messages with correctly masked phone numbers and accepted simulated outcomes. Sequential writes, disabled display, invalid input, pre-aborted delivery, production and test runtime rejection, normal child exit with code zero and shell environment restoration passed. No real SMS delivery, backend startup or database connection was required. The em dash rendered incorrectly in the Windows terminal. Character-encoding cleanup remains a nonblocking cosmetic task.
+
+| Security finding | Status |
+| --- | --- |
+| A6-01 — Mandatory rate-limit transaction enforcement | Resolved |
+| A6-02 — Legacy digest persistence validation | Resolved |
+| A6-03 — Development terminal error handling | Resolved through implementation, automated coverage and normal Windows terminal smoke testing |
+| A6-04 — Historical migration compatibility | Deferred. Mandatory before revised OTP database rollout |
+
+Actual broken stdout was not reproduced in the manual smoke test. The revised schema and index declarations have isolated integration coverage. Deployment to the development and production databases remains pending. [OTP architecture](ARCHITECTURE.md#phase-73a--revised-sms-otp-infrastructure) · [Revised requirements](modules/students/REQUIREMENTS.md#phase-7--revised-mobile-only-registration)
+
+### Revised Phase 7 roadmap
+
+All phases below remain pending and require sequential approval.
+
+| Phase | Scope |
+| --- | --- |
+| 7.3B | Production 2Factor SMS adapter |
+| 7.4 | Course package backend |
+| 7.5 | Mobile-first student registration backend |
+| 7.6 | Admission and payment approval backend |
+| 7.7 | Student registration frontend |
+| 7.8 | Pending student dashboard |
+| 7.9 | Super Admin course management frontend |
+| 7.10 | Staff admission management frontend |
+| 7.11A | Password recovery |
+| 7.11B | Mobile-number change |
+| 7.12 | Complete regression |
+| 7.13 | Live SMS verification |
+| 7.14 | Documentation and final Git milestone |
+
+### Revised OTP rollout prerequisites
+
+- Implement the production 2Factor adapter and actual student registration, password recovery and phone-change parent authorization integrations.
+- Implement shared atomic CAPTCHA replay protection, trusted-proxy configuration and endpoint-level abuse prevention.
+- Deploy revised indexes and run the approved revised database migration through controlled preflight, backup, apply and verification. A6-04 requires rejection of incompatible revised data by the historical migration or explicitly approved version-aware handling before writes.
+- Resolve legacy and revised policy coexistence and the OTP secret lifecycle and rotation policy.
+- Complete live SMS verification and review the MongoDB driver's internal client-identity compatibility during dependency upgrades.
+- Retain Windows terminal character-encoding cleanup and frontend bundle optimization as separate deferred work.
 
 ### Remaining Students work
 
@@ -199,7 +259,7 @@ Pre-merge review findings remain open within their respective scopes. Production
 - Verify live OTP delivery and implement a production SMS provider and shared atomic CAPTCHA replay protection.
 - Decide the landline format and the compatibility policy for legacy email-only registration.
 - Confirm the rollout region list for manual addresses. Local development uses an explicitly configured allowlist of supported Indian regions outside Kerala.
-- Complete staff-assisted registration, student review, profile change workflows, and other deferred Students features. Final student application submission remains disabled until Documents integration.
+- Complete the revised admission and payment approval workflow and the remaining deferred Students features. The historical Documents-dependent submission route remains disabled. Staff-assisted registration, document collection, rejection/resubmission and phone-change approval rules for the revised workflow require separate decisions.
 
 ## Future work
 

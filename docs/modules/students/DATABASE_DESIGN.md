@@ -2,7 +2,7 @@
 
 ## Phase 3.1 — Collection Boundaries and Ownership
 
-Phase 3.1 is approved. These decisions define collection boundaries, ownership, and workflow coordination. See the [business requirements](REQUIREMENTS.md).
+Phase 3.1 is approved. These historical decisions define collection boundaries, ownership, and workflow coordination. The revised OTP persistence section records the subsequent Phase 7.3A implementation. See the [business requirements](REQUIREMENTS.md).
 
 ### Existing collections
 
@@ -86,7 +86,7 @@ The earlier email-first and mobile-only designs are historical. The existing pub
 
 Account activation and profile approval are separate events. Final submission remains disabled until the Documents module is integrated.
 
-Email OTP has a provider-independent contract, with opt-in SMTP settings and development and test simulations. Production requires a valid SMTP configuration. SMS remains provider-independent. A genuine recurring free production quota is preferred. MSG91 is an unconfirmed candidate. Production has no mock or automatic paid fallback.
+Email OTP has a provider-independent contract, with opt-in SMTP settings and development and test simulations. Production requires a valid SMTP configuration. SMS remains provider-independent. The historical provider review preferred a genuine recurring free production quota and considered MSG91 as an unconfirmed candidate. The current roadmap selects 2Factor for the pending production adapter in Phase 7.3B. Production has no mock or automatic paid fallback.
 
 ### Architectural constraints
 
@@ -240,6 +240,8 @@ Use opaque random credentials and persist only hashes. Rotate credentials after 
 
 ## Step 3.8 — OTP challenges and rate limits
 
+This section retains the historical Phase 3 and Phase 6D design. The revised versioned SMS model and policy are documented in the Phase 7.3A section below. The historical models and indexes remain part of the compatibility boundary.
+
 ### OTP challenge entity
 
 Fields are `id`, `purpose`, `channel`, `destination`, `subjectType`, `subjectId`, `bindingDigest`, nullable `otpHash`, `status`, `failedAttempts`, nullable `deliveryInformation`, `deliveryExpiresAt`, `expiresAt`, nullable `verifiedAt`, `proofExpiresAt`, and `consumedAt`, `purgeAt`, `createdAt`, and `updatedAt`. Delivery information contains `providerMessageId`, `acceptedAt`, and `failedAt`.
@@ -269,6 +271,52 @@ Fields are `id`, `scopeType`, `scopeKey`, `limitType`, bounded `eventTimestamps:
 | Metadata | Retain temporary OTP metadata for 24 hours after the relevant operation ends, subject to applicable enforcement periods. |
 
 Allow one live challenge per subject, purpose, and channel. For dual registration, both challenges use `STUDENT_ACCOUNT_ACTIVATION` with different channels. HMAC code and operation-binding digests include channel as well as purpose, subject and destination. Bind registration proofs to the server-derived draft, contact revision and restricted operation context. Resend may replace only a challenge in its own channel. A failed or timed-out send does not count as verification or refund an SMS reservation. How the prior valid OTP is preserved through replacement delivery and recovery within one channel remains an implementation detail. Use channel-specific delivery buckets alongside shared subject and IP safeguards and aggregate verification failure limits. Email delivery budgets beyond the existing approved policies remain open.
+
+## Phase 7.3A revised OTP persistence
+
+The revised SMS challenge model and repositories are implemented and verified through isolated MongoDB integration tests. The schema definitions have not been rolled out to the development or production databases. The prior verified Students migration remains the historical deployment baseline.
+
+Canonical purposes are `STUDENT_REGISTRATION` for `REGISTRATION_DRAFT`, `FORGOT_PASSWORD` for `PASSWORD_RECOVERY_SESSION`, and `CHANGE_PHONE_NUMBER` for `PROFILE_CHANGE_REQUEST`. The revised internal contract permits SMS and a normalized Indian mobile destination. Unversioned historical purposes and their existing cryptographic formats remain supported along their legacy paths. The new recovery-session subject contract does not establish an implemented recovery collection or workflow.
+
+| Revised challenge fields | Purpose |
+| --- | --- |
+| `policyVersion`, `bindingVersion` | Separate lifecycle policy 2 and cryptographic identity version 3 |
+| `generation`, `nextGeneration` | Eligible code generation and monotonically increasing next allocation |
+| `revision`, `operationBindingRevision` | Conditional challenge update version and independent authoritative parent revision |
+| `authorizationExpiresAt` | Original upper bound on candidate, code and proof deadlines |
+| `pendingDelivery` | Reserved generation, request correlation digest, dispatch ownership digest, protected OTP hash and reservation/delivery timestamps |
+| `issueHistory` | Bounded per-generation correlation and outcome records retained throughout authorization |
+
+Retain one history entry per reserved generation, including failed, uncertain and invalidated outcomes. Reject additional reservations when the configured `MAX_ISSUE_HISTORY_ENTRIES` bound is reached. Never evict a correlation during the authorized operation. Revised records retain metadata through authorization expiry plus 24 hours, subject to enforcement periods. TTL cleanup remains supplementary to explicit expiry predicates. Internal digests and pending delivery/history fields are excluded from ordinary model selection and public responses.
+
+The existing live-challenge index `uq_otp_live_challenge_channel` remains a partial unique index over subject type, subject ID, purpose and channel for `PENDING_DELIVERY`, `ACTIVE` and `VERIFIED` states. The revised `uq_otp_operation_binding_v2` declaration is unique over those four keys plus `bindingDigest`, filtered by `policyVersion: 2`. The existing `ttl_otp_challenges` index and rate-limit indexes are preserved. The revised binding index prevents reopening a consumed operation under the same binding while its record is retained.
+
+Rate buckets use the existing `otp_rate_limits` collection and keyed scope digests, including the revised `ACCOUNT` scope alongside destination, subject and trusted IP. The revised destination budgets are shared across all three canonical purposes. Reservation and candidate creation commit together, as do generation-specific verification failure counters and aggregate accounting. Both rate repository methods require a valid, active, caller-owned MongoDB transaction context, including session and client-ownership checks. Conditional updates enforce the relevant policy/binding versions, operation authorization, revision, generation, expiry, state and dispatch owner. Proof consumption is single-use and shares the transaction of the authorized business operation.
+
+Only confirmed reservation commits can dispatch externally. Finalization can promote only the matching pending candidate after renewed parent authorization. Failed or uncertain replacement preserves the previous eligible OTP and its original expiry. Non-locking incorrect attempts retain valid pending ownership. Verification, locking, revocation and consumption prevent incompatible late promotion. Provider calls run outside retriable transactions, and ambiguous results do not authorize automatic redispatch or exactly-once delivery claims.
+
+New legacy persistence operations require 64-character lowercase hexadecimal OTP and binding digests, allowing cleared nullable OTP hashes. Historical document reads remain compatible. This format check protects the persistence boundary; authorized HMAC generation remains the cryptographic source of authenticity.
+
+### Revised OTP policy
+
+| Control | Approved revised rule |
+| --- | --- |
+| OTP | Six cryptographically generated digits, five-minute validity |
+| Proof | Maximum ten minutes, bounded by parent authorization |
+| Pending delivery | 30-second timeout, bounded by parent authorization |
+| Resend | 60-second cooldown |
+| Send cycle | Five reserved sends, then 30-minute recovery |
+| Incorrect attempts | Five per generation |
+| Aggregate incorrect attempts | Ten per rolling 30 minutes |
+| Normalized phone sends | Five per rolling hour and 20 per rolling 24 hours across canonical purposes |
+
+Failed and uncertain reserved sends retain their budget charges. Duplicate correlations do not charge twice. The historical hourly destination ceiling of 10 remains in the legacy framework. Coexistence of the two policies must be reviewed before production rollout. The original parent authorization expiry is never extended by issuance, replacement or proof creation.
+
+### Revised rollout prerequisites
+
+Before deploying the revised index and records, create and approve a controlled version-aware migration with read-only preflight, backup and maintenance prerequisites, apply and verification. Finding A6-04 requires the historical Students migration to reject incompatible revised records before writes or handle them through approved version-aware migration logic. Future coverage must test mixed-version detection, rejection without partial writes and preservation of legitimate legacy behavior. Historical Students migration execution against revised OTP data is prohibited until this prerequisite is resolved.
+
+Course package, admission/payment approval and password recovery persistence designs remain pending. The approved requirement for backend-owned historical price snapshots must be reflected in their later design. No student-facing price exposure is permitted. [Revised requirements](REQUIREMENTS.md#phase-7--revised-mobile-only-registration) · [Current status](../../PROJECT_STATUS.md#phase-73a-otp-infrastructure-completion)
 
 ## Step 3.9 — Sensitive changes
 
@@ -365,14 +413,14 @@ Phase 11 covers backend runtime and API testing. Phase 12 covers frontend implem
 
 ## Step 3.13 — Consolidated V1 scope
 
-Phase 3 approves the ten-collection design and entity structures documented above. Implementation and the Phase 4 API contracts remain separate work. Final student application submission stays disabled until Documents is integrated. The workflow has no verification bypass.
+The historical Phase 3 approval covered the original ten-collection design and entity structures. The historical final student application submission route stays disabled until the Documents dependency is resolved. The revised admission process awaits implementation under the Phase 7 payment confirmation and approval requirements. Verification bypasses remain prohibited.
 
-Defer email replacement, password recovery, Aadhaar/NPR storage, course management, enrollment, payments, receipts, practice sessions, examinations, driving tests, licence tracking, advanced dashboards, and international addresses.
+The original V1 scope deferred email replacement, password recovery, Aadhaar/NPR storage, course management, enrollment, payments, receipts, practice sessions, examinations, driving tests, licence tracking, advanced dashboards, and international addresses. Phase 7 now schedules course packages, payment/admission approval, password recovery and mobile-number change as separate pending phases.
 
 ### Open technical items
 
 - Verify session schema and index compatibility on each remaining deployment target.
-- Define OTP binding digest construction and handoff proof rotation. Select an SMS provider.
+- Integrate the implemented revised OTP binding and proof contracts with authoritative parent workflows, resolve historical handoff proof rotation and implement the production 2Factor adapter.
 - Establish the controlled Indian state and union territory data for manual addresses.
 - Specify cross-collection concurrency safeguards, the exact transaction context implementation, and in-flight login and refresh protection.
 - Set long-term audit retention and sensitive-data protection.

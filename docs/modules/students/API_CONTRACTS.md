@@ -2,7 +2,7 @@
 
 Phase 4 approves the route families and policies below. **Provisional** marks a contract detail that still needs resolution before implementation. All paths are relative to `/api/v1`. [Business requirements](REQUIREMENTS.md) · [Database design](DATABASE_DESIGN.md)
 
-The original Phase 4 list named 53 method/path pairs. Phase 6D revised the self-registration flow, and Phase 8 approved the implemented self-registration HTTP contracts below. Phase 9 mounts those routes when local self-registration is explicitly enabled. The existing `PATCH /auth/change-password` remains the supported method. The additional `POST` method remains provisional.
+The original Phase 4 list named 53 method/path pairs. Phase 6D revised the self-registration flow, and Phase 8 approved the historical dual-contact HTTP contracts below. Phase 9 mounts those routes when local self-registration is explicitly enabled. Phase 7.3A implements revised internal SMS OTP contracts; mobile-only registration, password recovery and phone-change HTTP endpoints remain pending. The existing `PATCH /auth/change-password` remains the supported method. The additional `POST` method remains provisional. The revised business direction is recorded in [requirements](REQUIREMENTS.md#phase-7--revised-mobile-only-registration).
 
 ## Shared HTTP contract
 
@@ -35,7 +35,7 @@ The existing Auth user response exposes safe account fields and supports nullabl
 | Method and path | Authentication and authorization | Request | Response and restrictions |
 | --- | --- | --- | --- |
 | `POST /auth/register/staff` | Public | Email and password | **201** safe Auth user. Preserve strict email/password validation and global email uniqueness. **400**, **409**. |
-| `POST /auth/register/student` | Public legacy compatibility endpoint | Email and password | **201** safe Auth user, using the existing account-only implementation. It does not enforce the new dual-contact gate. Decide how to constrain or retire this path before mandatory dual-contact rollout. **400**, **409**. |
+| `POST /auth/register/student` | Public legacy compatibility endpoint | Email and password | **201** safe Auth user, using the existing account-only implementation. It does not enforce mobile OTP verification. Decide how to constrain or retire this path before revised mobile-only rollout. **400**, **409**. |
 | `POST /auth/login` | Public, rate-limited | Password and exactly one of email or phone | **200** safe Auth user and cookies. Normalize the identifier. Phone resolves only verified Students, with role derived by the server. **400**, **401**, **403**, **429**. |
 | `POST /auth/refresh` | Refresh cookie | No body | **200** safe Auth user and rotated cookies. Enforce token ownership, expiry, revocation, account status, and security version. **401**, **403**. |
 | `POST /auth/logout` | Existing refresh cookie if present | No body | **200** acknowledgement and cookie clearing. Preserve the existing revocation behavior. |
@@ -50,6 +50,8 @@ Use typed personal details, addresses, and vehicle class identifiers from the ap
 A complete-step request contains the complete data for that step and `revision`. Responses expose the safe updated draft or profile and resulting revision. The phone step accepts the proposed mobile and revision, normalizes the mobile to canonical E.164, and never sets ownership or reserves a verified login identifier.
 
 ## Self-registration drafts
+
+The following table describes the existing feature-flagged legacy dual-contact routes. The revised mobile-only registration workflow will receive approved contracts in Phase 7.5.
 
 All `current` routes derive the draft from the restricted session. `SELF_REGISTRATION` permits contact verification. `CONTACT_VERIFIED_REGISTRATION` permits profile completion and activation. Missing, invalid, expired, and revoked credentials return **401**. A valid restricted credential with insufficient scope returns **403**. Staff handoff continues to use `HANDOFF_VERIFICATION` and `STUDENT_REGISTRATION` in the planned staff workflow.
 
@@ -68,7 +70,7 @@ The `driveflow_draft_session` cookie is HttpOnly, SameSite=Lax, and Secure in pr
 | `POST /students/drafts/current/activate` | Contact-verified cookie | `revision`, `password`, `passwordConfirmation`, `captchaToken` | **201** with `activated: true` and `loginRequired: true`. Verify CAPTCHA server-side, then atomically create the account and profile, revoke draft sessions, and scrub redundant personal information. **400**, **403**, **409**, **503**. |
 | `DELETE /students/drafts/current` | Restricted draft cookie | **Provisional.** Revision precondition with transport pending. | Planned cancellation acknowledgement. |
 
-The former self-registration phone-only edit and proof-at-activation contract is superseded. Pre-verification contact corrections must advance the changed channel's binding and invalidate its old challenge while preserving the unchanged channel. Exact correction and restart paths remain provisional. Elevated profile contacts are read-only. Authorization expires with the restricted session, no later than 24 hours or draft expiry. The profile page does not require a still-live OTP.
+Within the legacy dual-contact flow, Phase 6D superseded the former phone-only edit and proof-at-activation contract. Pre-verification contact corrections must advance the changed channel's binding and invalidate its old challenge while preserving the unchanged channel. Exact correction and restart paths remain provisional. Elevated profile contacts are read-only. Authorization expires with the restricted session, no later than 24 hours or draft expiry. The profile page does not require a still-live OTP.
 
 ### CAPTCHA and partial failures
 
@@ -99,11 +101,28 @@ Authorize the purpose and operation through normal Auth or the applicable restri
 
 | Method and path | Request | Response and restrictions |
 | --- | --- | --- |
-| `POST /otp/generate` | Allowed purpose and necessary operation context | **201** safe challenge metadata including `challengeId`. Validate eligibility and reserve sends within the approved limits. **400**, **401**, **403**, **409**, **429**, **503**. |
+| `POST /otp/generate` | Allowed purpose and necessary operation context | **Planned historical contract.** Intended **201** safe challenge metadata including `challengeId`. Validate eligibility and reserve sends within the approved limits. **400**, **401**, **403**, **409**, **429**, **503**. Not a mounted standalone generation endpoint. |
 | `POST /otp/resend` | `challengeId` and, for the mounted registration flow, `revision` | **200** safe metadata for the resulting challenge. Reauthorize context and enforce resend cooldown, recovery, and limits. Phase 9 mounts the restricted self-registration flow. Other OTP purposes remain planned. |
-| `POST /otp/verify` | `challengeId` and six-digit OTP as a string | **200** `{ challengeId, verified, proofExpiresIn }` on success. Enforce challenge and aggregate attempts, bound operation, and expiry. **400**, **401**, **403**, **404**, **409**, **410**, **429**. |
+| `POST /otp/verify` | `challengeId` and six-digit OTP as a string | **Planned historical contract.** Intended **200** `{ challengeId, verified, proofExpiresIn }` on success. Enforce challenge and aggregate attempts, bound operation, and expiry. **400**, **401**, **403**, **404**, **409**, **410**, **429**. Not a mounted standalone verification endpoint. |
 
 For dual-contact self-registration, the batch contact actions orchestrate these same per-channel policies. Shared resend derives channel from the authorized challenge and can affect only that channel. Shared verification cannot elevate a draft session on its own. Shared generation must respect the same draft, purpose and dispatch protection as batch send.
+
+### Implemented revised internal OTP contracts
+
+Phase 7.3A implements generation-aware use cases for `STUDENT_REGISTRATION`, `FORGOT_PASSWORD` and `CHANGE_PHONE_NUMBER`. These are internal application contracts. The issue request carries a request correlation identifier; resend and verification use a challenge reference containing challenge ID and generation. Verification also takes the six-digit OTP string. Accepted revised delivery results contain the safe reference and SMS channel. Failed and uncertain results contain no usable challenge reference. Verification returns safe generation-specific proof metadata with remaining validity.
+
+The trusted application resolver derives authorization fields and client IP from the parent operation and trusted request context. It must fence the revocable dependencies within the caller-owned transaction, including each retry. It must reject stale, expired or revoked authorization. Proof consumption remains internal and atomic with the authorized business operation. Internal binding digests, request/dispatch ownership digests, OTP hashes and raw authorization state are excluded from public responses. [Internal DTOs](../../../backend/src/modules/otp/application/dto/otp.dto.ts) · [Revised policy](DATABASE_DESIGN.md#revised-otp-policy)
+
+### Planned revised workflow HTTP integration
+
+| Workflow | Pending contract work |
+| --- | --- |
+| Mobile-only student registration (7.5) | Authorize and verify the mobile, enforce read-only verified contact, validate the unified form, password and CAPTCHA and create the account through the approved workflow. |
+| Course packages and admission (7.4/7.6) | Define authorized package and payment/admission operations, omit prices from student-facing responses, and enforce backend-owned pricing and audited payment confirmation and approval. |
+| Password recovery (7.11A) | Define eligible parent recovery authorization, OTP proof and credential lifecycle. |
+| Mobile-number change (7.11B) | Define the authorized change/restart lifecycle, verification and approval requirements. |
+
+No revised workflow paths or public request/response schemas are finalized here. The historical shared OTP and draft route tables remain compatibility references. The revised HTTP surface and parent integrations await their own approval phases.
 
 ## Student profile
 
