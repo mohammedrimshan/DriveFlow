@@ -1,7 +1,8 @@
 import type { OtpStatus } from "../../../../shared/constants/enums/index.js";
 import type { IBaseRepository } from "../../../../shared/interfaces/base.repository.interface.js";
 import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
-import type { IOtpChallenge } from "../entities/otp-challenge.entity.js";
+import type { IOtpChallenge, IPendingOtpDelivery, IRevisedOtpChallenge } from "../entities/otp-challenge.entity.js";
+import type { RevisedOtpOperationIdentity } from "../services/otp-security.service.interface.js";
 
 type OtpOperation = Pick<
   IOtpChallenge,
@@ -79,4 +80,58 @@ export interface IOtpChallengeRepository
     purgeAt: Date,
     context: ITransactionContext,
   ): Promise<IOtpChallenge | null>;
+}
+
+export type RevisedOtpBinding = RevisedOtpOperationIdentity & Pick<IRevisedOtpChallenge,
+  "policyVersion" | "bindingVersion" | "bindingDigest" | "operationBindingRevision" | "authorizationExpiresAt">;
+
+export type RevisedOtpCondition = RevisedOtpBinding & {
+  id: string;
+  expectedRevision: number;
+  expectedGeneration: number;
+  now: Date;
+};
+
+export type RevisedOtpCandidate = Pick<IPendingOtpDelivery,
+  "generation" | "requestIdDigest" | "dispatchOwnerDigest" | "otpHash">;
+
+export type RevisedOtpDeliveryCondition = RevisedOtpCondition & {
+  candidateGeneration: number;
+  requestIdDigest: string;
+  dispatchOwnerDigest: string;
+};
+
+export type RevisedOtpVerificationCondition = RevisedOtpCondition & {
+  expectedOtpHash: string;
+  expectedFailedAttempts: number;
+};
+
+/**
+ * Versioned operations of the same repository. The caller must rederive the binding
+ * and fence the authoritative parent within the supplied transaction; a stored digest
+ * alone is not authorization. Reserve rate-limit budgets and the candidate together
+ * using OtpRateLimits.reserveRevisedCandidate, and let every rejection abort that transaction.
+ * Only the caller receiving a committed new reservation may dispatch the code. A read or
+ * repeated request does not grant dispatch ownership. No provider calls belong in callbacks.
+ * Verification callers must check aggregate limits and commit the failure bucket updates
+ * together with recordRevisedFailedAttempt. A verified/consumed proof does not authorize
+ * any parent operation until its corresponding business transaction commits.
+ */
+export interface IRevisedOtpChallengeRepository {
+  findRevisedByBinding(binding: RevisedOtpBinding, context: ITransactionContext): Promise<IRevisedOtpChallenge | null>;
+  reserveInitial(binding: RevisedOtpBinding, id: string, candidate: RevisedOtpCandidate, now: Date,
+    context: ITransactionContext): Promise<IRevisedOtpChallenge>;
+  reserveReplacement(condition: RevisedOtpCondition, candidate: RevisedOtpCandidate,
+    context: ITransactionContext): Promise<IRevisedOtpChallenge | null>;
+  promoteCandidate(condition: RevisedOtpDeliveryCondition, providerMessageId: string | null,
+    context: ITransactionContext): Promise<IRevisedOtpChallenge | null>;
+  settleCandidateFailure(condition: RevisedOtpDeliveryCondition, outcome: "failed" | "uncertain",
+    context: ITransactionContext): Promise<IRevisedOtpChallenge | null>;
+  recordRevisedFailedAttempt(condition: RevisedOtpVerificationCondition,
+    context: ITransactionContext): Promise<IRevisedOtpChallenge | null>;
+  markRevisedVerified(condition: RevisedOtpVerificationCondition,
+    context: ITransactionContext): Promise<IRevisedOtpChallenge | null>;
+  consumeRevisedProof(condition: RevisedOtpCondition, context: ITransactionContext): Promise<IRevisedOtpChallenge | null>;
+  invalidateRevised(condition: RevisedOtpCondition, context: ITransactionContext): Promise<IRevisedOtpChallenge | null>;
+  expireRevised(condition: RevisedOtpCondition, context: ITransactionContext): Promise<IRevisedOtpChallenge | null>;
 }

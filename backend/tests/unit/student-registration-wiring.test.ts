@@ -25,7 +25,7 @@ const drafts = env.API_PREFIX + "/students/drafts";
 
 function baseContainer() {
   const container = diContainer.createChildContainer();
-  registerDependencies(container);
+  registerDependencies(container, { NODE_ENV: "test", SMS_PROVIDER: "disabled", SMS_DEV_SHOW_OTP: "false" });
   return container;
 }
 

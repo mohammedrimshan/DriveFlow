@@ -1,5 +1,5 @@
-import type { IOtpDeliveryDTO } from "../dto/otp.dto.js";
-import type { ResolveOtpAuthorization } from "../services/otp-authorization.js";
+import type { IOtpDeliveryDTO, IRevisedOtpDeliveryDTO, IRevisedOtpIssueDTO } from "../dto/otp.dto.js";
+import type { ResolveOtpAuthorization, ResolveRevisedOtpAuthorization } from "../services/otp-authorization.js";
 import type { OtpIssuer } from "../services/otp-issuer.js";
 
 export class GenerateOtpUseCase {
@@ -11,5 +11,9 @@ export class GenerateOtpUseCase {
 
   executeRegistrationPair(email: ResolveOtpAuthorization, sms: ResolveOtpAuthorization) {
     return this.issuer.issueRegistrationPair(email, sms);
+  }
+
+  executeRevised(input: IRevisedOtpIssueDTO, authorization: ResolveRevisedOtpAuthorization): Promise<IRevisedOtpDeliveryDTO> {
+    return this.issuer.issueRevised(input, authorization);
   }
 }

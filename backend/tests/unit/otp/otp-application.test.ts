@@ -1,20 +1,24 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
-import { OTP_CONFIG } from "../../../src/config/otp.config.js";
+import { OTP_CONFIG, REVISED_OTP_VERSIONS } from "../../../src/config/otp.config.js";
+import type { RevisedOtpAuthorization } from "../../../src/modules/otp/application/services/otp-authorization.js";
 import { OtpIssuer } from "../../../src/modules/otp/application/services/otp-issuer.js";
 import { OtpProofConsumptionService } from "../../../src/modules/otp/application/services/otp-proof-consumption.service.js";
 import { OtpRateLimits } from "../../../src/modules/otp/application/services/otp-rate-limits.js";
 import { GenerateOtpUseCase } from "../../../src/modules/otp/application/use-cases/generate-otp.use-case.js";
 import { ResendOtpUseCase } from "../../../src/modules/otp/application/use-cases/resend-otp.use-case.js";
 import { VerifyOtpUseCase } from "../../../src/modules/otp/application/use-cases/verify-otp.use-case.js";
-import type { IOtpChallenge } from "../../../src/modules/otp/domain/entities/otp-challenge.entity.js";
+import type { IOtpChallenge, IRevisedOtpChallenge } from "../../../src/modules/otp/domain/entities/otp-challenge.entity.js";
 import type { IOtpChallengeRepository } from "../../../src/modules/otp/domain/repositories/otp-challenge.repository.interface.js";
 import type { IOtpRateLimitRepository } from "../../../src/modules/otp/domain/repositories/otp-rate-limit.repository.interface.js";
-import type { ISmsDeliveryResult, ISmsOtpMessage } from "../../../src/modules/otp/domain/services/sms.service.interface.js";
+import type { IEmailOtpService } from "../../../src/modules/otp/domain/services/email-otp.service.interface.js";
+import type { ISmsDeliveryResult, ISmsOtpMessage, ISmsService, RevisedSmsDeliveryResult } from "../../../src/modules/otp/domain/services/sms.service.interface.js";
+import type { RevisedOtpHashContext } from "../../../src/modules/otp/domain/services/otp-security.service.interface.js";
 import { NodeOtpSecurityService } from "../../../src/modules/otp/infrastructure/services/node-otp-security.service.js";
 import {
   ErrorCode, OtpChannel, OtpPurpose, OtpRateLimitScope, OtpRateLimitType, OtpStatus, OtpSubjectType,
 } from "../../../src/shared/constants/enums/index.js";
+import type { RevisedOtpPurpose } from "../../../src/shared/constants/enums/index.js";
 import type { ITransactionManager } from "../../../src/shared/interfaces/transaction-manager.interface.js";
 
 type Bucket = NonNullable<Awaited<ReturnType<IOtpRateLimitRepository["findByScope"]>>>;
@@ -134,13 +138,13 @@ function fixture() {
     },
     async expire() { throw new Error("Unexpected expiration write"); },
   };
-  const sendEmail = vi.fn(async (_message: ISmsOtpMessage): Promise<ISmsDeliveryResult> => {
+  const sendEmail = vi.fn(async (_message: ISmsOtpMessage): ReturnType<IEmailOtpService["sendOtp"]> => {
     expect(inTransaction).toBe(false);
     return { accepted: true, providerMessageId: "email" };
   });
   const sendSms = vi.fn(async (_message: ISmsOtpMessage): Promise<ISmsDeliveryResult> => {
     expect(inTransaction).toBe(false);
-    return { accepted: true, providerMessageId: "sms" };
+    return { outcome: "accepted", providerMessageId: "sms" };
   });
   const limits = new OtpRateLimits(rateRepository, security);
   const issuer = new OtpIssuer(challenges, limits, security, transactions, { sendOtp: sendSms }, { sendOtp: sendEmail });
@@ -171,10 +175,94 @@ function fixture() {
 
 afterEach(() => vi.useRealTimers());
 
+describe("revised OTP domain and policy contracts", () => {
+  it("centralizes the approved limits while retaining existing shared bucket capacity", () => {
+    expect(OTP_CONFIG).toMatchObject({
+      LENGTH: 6,
+      VALIDITY_MS: 300_000,
+      PROOF_VALIDITY_MS: 600_000,
+      RESEND_COOLDOWN_MS: 60_000,
+      MAX_SENDS_PER_CYCLE: 5,
+      MAX_INCORRECT_ATTEMPTS_PER_CHALLENGE: 5,
+      MAX_AGGREGATE_INCORRECT_ATTEMPTS: 10,
+      AGGREGATE_INCORRECT_ATTEMPTS_WINDOW_MS: 1_800_000,
+      MAX_HOURLY_SENDS_PER_PHONE: 5,
+      MAX_HOURLY_SENDS_PER_DESTINATION: 10,
+      HOURLY_SEND_WINDOW_MS: 3_600_000,
+      MAX_DAILY_SENDS_PER_DESTINATION: 20,
+      DAILY_SEND_WINDOW_MS: 86_400_000,
+      RECOVERY_PERIOD_MS: 1_800_000,
+      AUTOMATIC_RESEND: false,
+      MAX_ISSUE_HISTORY_ENTRIES: 20,
+    });
+  });
+
+  it("distinguishes the legacy and revised lifecycle and binding contracts", () => {
+    expect(REVISED_OTP_VERSIONS).toEqual({ POLICY: 2, BINDING: 3 });
+    expect(OtpStatus.DELIVERY_UNCERTAIN).toBe("DELIVERY_UNCERTAIN");
+    expectTypeOf<IRevisedOtpChallenge["policyVersion"]>().toEqualTypeOf<2>();
+    expectTypeOf<IRevisedOtpChallenge["bindingVersion"]>().toEqualTypeOf<3>();
+    expectTypeOf<IRevisedOtpChallenge>().not.toMatchTypeOf<IOtpChallenge>();
+    expectTypeOf<IOtpChallenge>().not.toMatchTypeOf<IRevisedOtpChallenge>();
+    expectTypeOf<IRevisedOtpChallenge["purpose"]>().toEqualTypeOf<RevisedOtpPurpose>();
+    expectTypeOf<RevisedOtpHashContext["bindingVersion"]>().toEqualTypeOf<3>();
+    expectTypeOf<RevisedOtpHashContext["generation"]>().toEqualTypeOf<number>();
+  });
+
+  it("requires purpose-specific subjects and account bindings", () => {
+    type Registration = Extract<RevisedOtpAuthorization, { purpose: OtpPurpose.STUDENT_REGISTRATION }>;
+    type Recovery = Extract<RevisedOtpAuthorization, { purpose: OtpPurpose.FORGOT_PASSWORD }>;
+    type PhoneChange = Extract<RevisedOtpAuthorization, { purpose: OtpPurpose.CHANGE_PHONE_NUMBER }>;
+    expectTypeOf<Registration["subjectType"]>().toEqualTypeOf<OtpSubjectType.REGISTRATION_DRAFT>();
+    expectTypeOf<Registration["accountId"]>().toEqualTypeOf<null>();
+    expectTypeOf<Recovery["subjectType"]>().toEqualTypeOf<OtpSubjectType.PASSWORD_RECOVERY_SESSION>();
+    expectTypeOf<Recovery["securityVersion"]>().toEqualTypeOf<number>();
+    expectTypeOf<PhoneChange["subjectType"]>().toEqualTypeOf<OtpSubjectType.PROFILE_CHANGE_REQUEST>();
+    expectTypeOf<PhoneChange["accountId"]>().toEqualTypeOf<string>();
+    expectTypeOf<RevisedOtpAuthorization["channel"]>().toEqualTypeOf<OtpChannel.SMS>();
+  });
+
+  it("requires independent accepted, failed and uncertain delivery outcomes", () => {
+    expectTypeOf<Extract<RevisedSmsDeliveryResult, { outcome: "accepted" }>["providerMessageId"]>()
+      .toEqualTypeOf<string | null>();
+    expectTypeOf<RevisedSmsDeliveryResult["outcome"]>().toEqualTypeOf<"accepted" | "failed" | "uncertain">();
+    expectTypeOf<RevisedSmsDeliveryResult>().toEqualTypeOf<ISmsDeliveryResult>();
+    expectTypeOf<Awaited<ReturnType<ISmsService["sendOtp"]>>>().toEqualTypeOf<ISmsDeliveryResult>();
+  });
+
+  it.each([
+    [OtpPurpose.STUDENT_REGISTRATION, OtpSubjectType.REGISTRATION_DRAFT],
+    [OtpPurpose.FORGOT_PASSWORD, OtpSubjectType.PASSWORD_RECOVERY_SESSION],
+    [OtpPurpose.CHANGE_PHONE_NUMBER, OtpSubjectType.PROFILE_CHANGE_REQUEST],
+  ] as const)("rejects %s in the existing legacy authorization path", async (purpose, subjectType) => {
+    const f = fixture();
+    const revised = async () => ({ ...await f.sms(), purpose, subjectType });
+    await expect(f.generate.execute(revised)).rejects.toMatchObject({ errorCode: ErrorCode.OTP_INVALID });
+    expect(f.sendSms).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("retains the existing Staff-assisted activation purpose", async () => {
+    const f = fixture();
+    const staff = async () => ({ ...await f.sms(), purpose: OtpPurpose.STAFF_ASSISTED_ACTIVATION });
+    expect((await f.generate.execute(staff)).delivery).toBe("accepted");
+    expect(f.sendSms).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("OTP application", () => {
+  it("preserves the legacy SMS failure response when provider acceptance is uncertain", async () => {
+    const f = fixture();
+    f.sendSms.mockResolvedValueOnce({ outcome: "uncertain" });
+    const issued = await f.generate.execute(f.sms);
+    expect(issued).toEqual({ challengeId: expect.any(String), channel: OtpChannel.SMS, delivery: "failed" });
+    expect(f.row(issued.challengeId)).toMatchObject({ status: OtpStatus.DELIVERY_FAILED, otpHash: null });
+    expect(f.sendSms).toHaveBeenCalledTimes(1);
+  });
+
   it("reuses the successful channel when a paired send is retried", async () => {
     const f = fixture();
-    f.sendSms.mockResolvedValueOnce({ accepted: false, providerMessageId: null });
+    f.sendSms.mockResolvedValueOnce({ outcome: "failed" });
     const first = await f.generate.executeRegistrationPair(f.email, f.sms);
     expect(first.email.delivery).toBe("accepted");
     expect(first.sms.delivery).toBe("failed");

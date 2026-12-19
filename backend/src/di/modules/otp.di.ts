@@ -1,11 +1,11 @@
 import type { DependencyContainer } from "tsyringe";
+import { isDeepStrictEqual } from "node:util";
 
 import { parseOtpEnvironment } from "../../config/otp-env.config.js";
 import { parseEmailOtpEnvironment } from "../../infrastructure/email/email.config.js";
 import { createEmailOtpService } from "../../infrastructure/email/email.service.js";
-import { FakeSmsService } from "../../infrastructure/sms/fake-sms.service.js";
-import { MockSmsService } from "../../infrastructure/sms/mock-sms.service.js";
-import { parseSmsEnvironment } from "../../infrastructure/sms/sms.config.js";
+import { createSmsService } from "../../infrastructure/sms/sms.service.js";
+import { assertEnabledSmsRuntime, parseSmsEnvironment } from "../../infrastructure/sms/sms.config.js";
 import { OtpIssuer } from "../../modules/otp/application/services/otp-issuer.js";
 import { OtpProofConsumptionService } from "../../modules/otp/application/services/otp-proof-consumption.service.js";
 import { OtpRateLimits } from "../../modules/otp/application/services/otp-rate-limits.js";
@@ -16,33 +16,62 @@ import { OtpChallengeRepository } from "../../modules/otp/infrastructure/reposit
 import { OtpRateLimitRepository } from "../../modules/otp/infrastructure/repositories/otp-rate-limit.repository.js";
 import { NodeOtpSecurityService } from "../../modules/otp/infrastructure/services/node-otp-security.service.js";
 import type { ITransactionManager } from "../../shared/interfaces/transaction-manager.interface.js";
+import { ErrorMessage } from "../../shared/constants/enums/index.js";
 import { DI_TOKENS } from "../tokens.js";
+
+interface OtpRegistration {
+  configuration: {
+    sms: ReturnType<typeof parseSmsEnvironment>;
+    email: ReturnType<typeof parseEmailOtpEnvironment>;
+    otp: ReturnType<typeof parseOtpEnvironment>;
+  };
+  transactions: ITransactionManager;
+  instances: ReadonlyMap<symbol, unknown>;
+}
+
+const registrations = new WeakMap<DependencyContainer, OtpRegistration>();
 
 export function registerOtpDependencies(container: DependencyContainer, settings: unknown): void {
   const smsConfig = parseSmsEnvironment(settings);
+  assertEnabledSmsRuntime(smsConfig);
   const emailConfig = parseEmailOtpEnvironment(settings);
-  const { hashSecret } = parseOtpEnvironment(settings);
-  const sms = smsConfig.SMS_PROVIDER === "mock"
-    ? new MockSmsService(smsConfig.NODE_ENV)
-    : new FakeSmsService(smsConfig.NODE_ENV);
+  const otpConfig = parseOtpEnvironment(settings);
+  const configuration = { sms: smsConfig, email: emailConfig, otp: { hashSecret: otpConfig.hashSecret.toLowerCase() } };
+  const transactions = container.resolve<ITransactionManager>(DI_TOKENS.TRANSACTION_MANAGER);
+  const tokens = DI_TOKENS.OTP;
+  const previous = registrations.get(container);
+  if (previous) {
+    if (!isDeepStrictEqual(previous.configuration, configuration) || previous.transactions !== transactions ||
+      [...previous.instances].some(([token, instance]) => !container.isRegistered(token, false) || container.resolve(token) !== instance)) {
+      throw new Error(ErrorMessage.EXTERNAL_SERVICE_UNAVAILABLE);
+    }
+    return;
+  }
+  // Reject partial or externally registered graphs instead of adding competing tokens.
+  if (Object.values(tokens).some((token) => container.isRegistered(token, false))) {
+    throw new Error(ErrorMessage.EXTERNAL_SERVICE_UNAVAILABLE);
+  }
+
+  const sms = createSmsService(smsConfig);
   const email = createEmailOtpService(emailConfig);
   const challenges = new OtpChallengeRepository();
   const buckets = new OtpRateLimitRepository();
-  const security = new NodeOtpSecurityService(hashSecret);
+  const security = new NodeOtpSecurityService(otpConfig.hashSecret);
   const limits = new OtpRateLimits(buckets, security);
-  const transactions = container.resolve<ITransactionManager>(DI_TOKENS.TRANSACTION_MANAGER);
-  const issuer = new OtpIssuer(challenges, limits, security, transactions, sms, email);
-  const tokens = DI_TOKENS.OTP;
-
-  container.registerInstance(tokens.CHALLENGE_REPOSITORY, challenges);
-  container.registerInstance(tokens.RATE_LIMIT_REPOSITORY, buckets);
-  container.registerInstance(tokens.SECURITY, security);
-  container.registerInstance(tokens.SMS, sms);
-  container.registerInstance(tokens.EMAIL, email);
-  container.registerInstance(tokens.RATE_LIMITS, limits);
-  container.registerInstance(tokens.ISSUER, issuer);
-  container.registerInstance(tokens.PROOFS, new OtpProofConsumptionService(challenges, security));
-  container.registerInstance(tokens.GENERATE, new GenerateOtpUseCase(issuer));
-  container.registerInstance(tokens.RESEND, new ResendOtpUseCase(issuer));
-  container.registerInstance(tokens.VERIFY, new VerifyOtpUseCase(challenges, limits, security, transactions));
+  const issuer = new OtpIssuer(challenges, limits, security, transactions, sms, email, challenges);
+  const instances = new Map<symbol, unknown>([
+    [tokens.CHALLENGE_REPOSITORY, challenges],
+    [tokens.RATE_LIMIT_REPOSITORY, buckets],
+    [tokens.SECURITY, security],
+    [tokens.SMS, sms],
+    [tokens.EMAIL, email],
+    [tokens.RATE_LIMITS, limits],
+    [tokens.ISSUER, issuer],
+    [tokens.PROOFS, new OtpProofConsumptionService(challenges, security, challenges)],
+    [tokens.GENERATE, new GenerateOtpUseCase(issuer)],
+    [tokens.RESEND, new ResendOtpUseCase(issuer)],
+    [tokens.VERIFY, new VerifyOtpUseCase(challenges, limits, security, transactions, challenges)],
+  ]);
+  for (const [token, instance] of instances) container.registerInstance(token, instance);
+  registrations.set(container, { configuration, transactions, instances });
 }

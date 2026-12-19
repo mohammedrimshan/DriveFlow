@@ -31,6 +31,7 @@ function normalizeRegion(value: string): string {
 
 export function registerStudentRegistrationDependencies(container: DependencyContainer, settings: NodeJS.ProcessEnv): void {
   const captcha = new TurnstileVerificationService(parseTurnstileEnvironment(settings));
+  // Validate configuration and reuse the complete OTP graph when already registered.
   registerOtpDependencies(container, settings);
 
   const drafts = new StudentRegistrationDraftRepository();

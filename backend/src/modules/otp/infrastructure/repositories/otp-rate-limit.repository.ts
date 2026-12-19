@@ -1,7 +1,7 @@
-import { Types } from "mongoose";
+import { mongo, Types } from "mongoose";
 
 import { OTP_CONFIG } from "../../../../config/otp.config.js";
-import { getMongoSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
+import { MongoTransactionContext } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
 import { ErrorMessage, OtpRateLimitType } from "../../../../shared/constants/enums/index.js";
 import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 import type { IOtpRateLimit } from "../../domain/entities/otp-rate-limit.entity.js";
@@ -23,15 +23,16 @@ const bucketLimits = {
 
 export class OtpRateLimitRepository implements IOtpRateLimitRepository {
   async findByScope(key: RateLimitKey, context: ITransactionContext): Promise<IOtpRateLimit | null> {
+    const session = this.requireTransaction(context);
     const document = await OtpRateLimitModel.findOne(this.bucketKey(key)).select("+scopeKey")
-      .session(getMongoSession(context, OtpRateLimitModel.db)).exec();
+      .session(session).exec();
     return document === null ? null : OtpRateLimitMapper.toEntity(document);
   }
 
   async compareAndSet(
     key: RateLimitKey, expected: RateLimitState | null, next: RateLimitState, context: ITransactionContext,
   ): Promise<boolean> {
-    const session = getMongoSession(context, OtpRateLimitModel.db);
+    const session = this.requireTransaction(context);
     const filter = this.bucketKey(key);
     const policy = bucketLimits[key.limitType];
     if (next.eventTimestamps.length > policy.count ||
@@ -76,5 +77,21 @@ export class OtpRateLimitRepository implements IOtpRateLimitRepository {
 
   private bucketKey(key: RateLimitKey): RateLimitKey {
     return { scopeType: key.scopeType, scopeKey: key.scopeKey, limitType: key.limitType };
+  }
+
+  private requireTransaction(context: ITransactionContext): mongo.ClientSession {
+    try {
+      if (!(context instanceof MongoTransactionContext)) throw new Error(ErrorMessage.INVALID_REQUEST);
+      // Use the actual context method so a forged override cannot bypass its private scope checks.
+      const session = MongoTransactionContext.prototype.getSession.call(context, OtpRateLimitModel.db);
+      // The installed driver also checks client identity before executing operations.
+      if (!(session instanceof mongo.ClientSession) || session.hasEnded || !session.inTransaction() ||
+        !("client" in session) || session.client !== OtpRateLimitModel.db.getClient()) {
+        throw new Error(ErrorMessage.INVALID_REQUEST);
+      }
+      return session;
+    } catch {
+      throw new Error(ErrorMessage.INVALID_REQUEST);
+    }
   }
 }

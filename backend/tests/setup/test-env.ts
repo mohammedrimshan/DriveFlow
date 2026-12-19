@@ -50,6 +50,22 @@ if (process.env.NODE_ENV !== "test") {
   );
 }
 
+// Optional OTP settings must come from the isolated test configuration rather than
+// inherited development or production shell variables. Unrelated tests need no OTP graph.
+const smsProvider = result.parsed.SMS_PROVIDER ?? "disabled";
+const showSmsOtp = result.parsed.SMS_DEV_SHOW_OTP ?? "false";
+if ((smsProvider !== "disabled" && smsProvider !== "fake") || showSmsOtp !== "false") {
+  throw new Error("Unsafe SMS configuration for tests");
+}
+process.env.SMS_PROVIDER = smsProvider;
+process.env.SMS_DEV_SHOW_OTP = "false";
+process.env.STUDENT_SELF_REGISTRATION_ENABLED = result.parsed.STUDENT_SELF_REGISTRATION_ENABLED ?? "false";
+for (const variable of ["OTP_HASH_SECRET", "EMAIL_OTP_PROVIDER", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"] as const) {
+  const value = result.parsed[variable];
+  if (value === undefined) delete process.env[variable];
+  else process.env[variable] = value;
+}
+
 const databaseUri = process.env.MONGODB_URI;
 
 if (!databaseUri) {

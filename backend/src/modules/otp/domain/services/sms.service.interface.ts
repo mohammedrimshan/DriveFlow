@@ -6,11 +6,17 @@ export interface ISmsOtpMessage {
   purpose: OtpPurpose;
 }
 
-export interface ISmsDeliveryResult {
-  accepted: boolean;
-  providerMessageId: string | null;
-}
+/**
+ * Provider acceptance describes acceptance of the delivery request. Handset receipt and
+ * ownership verification are separate events. Ambiguous acceptance remains uncertain.
+ */
+export type ISmsDeliveryResult =
+  | { outcome: "accepted"; providerMessageId: string | null }
+  | { outcome: "failed" }
+  | { outcome: "uncertain" };
+
+export type RevisedSmsDeliveryResult = ISmsDeliveryResult;
 
 export interface ISmsService {
-  sendOtp(message: ISmsOtpMessage): Promise<ISmsDeliveryResult>;
+  sendOtp(message: ISmsOtpMessage, signal?: AbortSignal): Promise<ISmsDeliveryResult>;
 }
