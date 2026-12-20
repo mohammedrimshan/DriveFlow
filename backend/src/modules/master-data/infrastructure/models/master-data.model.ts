@@ -9,6 +9,7 @@ export interface IMasterDataModel {
   description: string | null;
   sortOrder: number;
   isActive: boolean;
+  referenceFence?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -60,6 +61,13 @@ const masterDataSchema = new Schema<IMasterDataModel>(
       type: Boolean,
       default: true,
       required: true,
+    },
+
+    referenceFence: {
+      type: Number,
+      default: undefined,
+      select: false,
+      validate: (value: number) => Number.isSafeInteger(value) && value >= 0,
     },
   },
   {

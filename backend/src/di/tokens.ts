@@ -2,6 +2,18 @@ const transactionManagerToken = Symbol("MongoTransactionManager");
 
 export const DI_TOKENS = {
   TRANSACTION_MANAGER: transactionManagerToken,
+  COURSES: {
+    REPOSITORY: Symbol("CoursePackageRepository"),
+    SNAPSHOT: Symbol("CoursePackageSnapshotService"),
+    CREATE: Symbol("CreateCoursePackageUseCase"),
+    UPDATE: Symbol("UpdateCoursePackageUseCase"),
+    GET: Symbol("GetCoursePackageUseCase"),
+    LIST: Symbol("ListCoursePackagesUseCase"),
+    ACTIVATE: Symbol("ActivateCoursePackageUseCase"),
+    DEACTIVATE: Symbol("DeactivateCoursePackageUseCase"),
+    SELECTABLE: Symbol("ListSelectableCoursePackagesUseCase"),
+    CONTROLLER: Symbol("CoursePackageController"),
+  },
   OTP: {
     CHALLENGE_REPOSITORY: Symbol("OtpChallengeRepository"),
     RATE_LIMIT_REPOSITORY: Symbol("OtpRateLimitRepository"),
@@ -59,6 +71,7 @@ export const DI_TOKENS = {
   MASTER_DATA: {
   // Repositories
   MASTER_DATA_REPOSITORY: Symbol("MasterDataRepository"),
+  VEHICLE_CLASS_REFERENCE_REPOSITORY: Symbol("VehicleClassReferenceRepository"),
   LOCATION_REPOSITORY: Symbol("LocationRepository"),
 
   // External services

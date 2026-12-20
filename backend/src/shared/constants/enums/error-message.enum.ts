@@ -11,6 +11,9 @@ export enum ErrorMessage {
   RESOURCE_NOT_FOUND = "Requested resource not found",
   STUDENT_NOT_FOUND = "Student not found",
   COURSE_NOT_FOUND = "Course not found",
+  COURSE_PACKAGE_NOT_FOUND = "Course package not found",
+  COURSE_PACKAGE_VERSION_CONFLICT = "Course package has changed. Please select it again.",
+  COURSE_PACKAGE_UNAVAILABLE = "Course package is currently unavailable",
   DOCUMENT_NOT_FOUND = "Document not found",
 
   PHONE_ALREADY_EXISTS = "Phone number is already registered",

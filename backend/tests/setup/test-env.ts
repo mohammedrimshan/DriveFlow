@@ -60,6 +60,10 @@ if ((smsProvider !== "disabled" && smsProvider !== "fake") || showSmsOtp !== "fa
 process.env.SMS_PROVIDER = smsProvider;
 process.env.SMS_DEV_SHOW_OTP = "false";
 process.env.STUDENT_SELF_REGISTRATION_ENABLED = result.parsed.STUDENT_SELF_REGISTRATION_ENABLED ?? "false";
+// Use the isolated test configuration only; never inherit a deployment flag.
+const coursesEnabled = result.parsed.COURSE_PACKAGES_ENABLED ?? "false";
+if (coursesEnabled !== "false" && coursesEnabled !== "true") throw new Error("Invalid Course packages test configuration");
+process.env.COURSE_PACKAGES_ENABLED = coursesEnabled;
 for (const variable of ["OTP_HASH_SECRET", "EMAIL_OTP_PROVIDER", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"] as const) {
   const value = result.parsed[variable];
   if (value === undefined) delete process.env[variable];

@@ -1,6 +1,8 @@
 import "reflect-metadata";
 
 import { createServer } from "node:http";
+import mongoose from "mongoose";
+import { assertCoursePersistenceReady } from "./infrastructure/database/migrations/courses-migration-indexes.js";
 import { createApp } from "./app.js";
 
 import { env } from "./config/env.config.js";
@@ -133,8 +135,9 @@ server.on("error", (error: NodeJS.ErrnoException) => {
 const startServer = async (): Promise<void> => {
   try {
     registerDependencies();
-    server.on("request", createApp());
     await connectDatabase();
+    await assertCoursePersistenceReady(env.COURSE_PACKAGES_ENABLED, mongoose.connection.db);
+    server.on("request", createApp());
 
     if (isShuttingDown) {
       await disconnectDatabase();

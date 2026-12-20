@@ -1,6 +1,8 @@
 import { config } from "dotenv";
 import { z } from "zod";
 
+export const coursePackagesEnabledSchema = z.enum(["true", "false"]).transform((value) => value === "true").default(false);
+
 if (process.env.NODE_ENV !== "test") {
   config();
 }
@@ -30,6 +32,8 @@ const envSchema = z
       truthy: ["true"],
       falsy: ["false"],
     }).default(false),
+
+    COURSE_PACKAGES_ENABLED: coursePackagesEnabledSchema,
 
     // Database Configuration
 

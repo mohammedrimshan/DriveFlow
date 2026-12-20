@@ -7,6 +7,7 @@ import { DI_TOKENS } from "../tokens.js";
 
 // Repository interfaces
 import type { IMasterDataRepository } from "../../modules/master-data/domain/repositories/master-data.repository.interface.js";
+import type { IVehicleClassReferenceRepository } from "../../modules/master-data/domain/repositories/vehicle-class-reference.repository.interface.js";
 
 import type { ILocationRepository } from "../../modules/master-data/domain/repositories/location.repository.interface.js";
 
@@ -78,6 +79,10 @@ export function registerMasterDataDependencies(
       ),
     },
   );
+
+  container.register<IVehicleClassReferenceRepository>(tokens.VEHICLE_CLASS_REFERENCE_REPOSITORY, {
+    useToken: tokens.MASTER_DATA_REPOSITORY,
+  });
 
   // ==============================
   // Static dropdown use cases

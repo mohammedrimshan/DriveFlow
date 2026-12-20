@@ -20,6 +20,9 @@ export enum SuccessMessage {
 
   COURSE_CREATED = "Course created successfully",
   COURSE_UPDATED = "Course updated successfully",
+  COURSE_PACKAGES_FETCHED = "Course packages fetched successfully",
+  COURSE_PACKAGE_ACTIVATED = "Course package activated successfully",
+  COURSE_PACKAGE_DEACTIVATED = "Course package deactivated successfully",
 
   ENROLLMENT_CREATED = "Enrollment created successfully",
 

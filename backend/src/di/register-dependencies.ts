@@ -21,6 +21,7 @@ import {
 } from "../infrastructure/logger/logger.js";
 
 import { registerMasterDataDependencies } from "./modules/master-data.di.js";
+import { registerCourseDependencies } from "./modules/courses.di.js";
 import { registerStudentRegistrationDependencies } from "./modules/students.di.js";
 import { registerOtpDependencies } from "./modules/otp.di.js";
 import { parseSmsEnvironment, type SmsConfig } from "../infrastructure/sms/sms.config.js";
@@ -67,6 +68,7 @@ export const registerDependencies = (
   }
   registerAuthDependencies(container);
   registerMasterDataDependencies(container);
+  if (env.COURSE_PACKAGES_ENABLED) registerCourseDependencies(container);
   if (env.STUDENT_SELF_REGISTRATION_ENABLED) {
     registerStudentRegistrationDependencies(container, settings);
   }

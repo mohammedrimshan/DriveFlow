@@ -22,8 +22,12 @@ import type { SelfRegistrationAccessService } from "./modules/students/applicati
 import type { ISelfRegistrationUseCases } from "./modules/students/presentation/controllers/self-registration.controller.js";
 import { allowRegistrationMasterData } from "./modules/students/presentation/middleware/registration-draft.middleware.js";
 import { createSelfRegistrationRouter } from "./modules/students/presentation/routes/self-registration.routes.js";
+import { createCoursePackageRouter } from "./modules/courses/presentation/routes/course-package.routes.js";
+import type { CoursePackageController } from "./modules/courses/presentation/controllers/course-package.controller.js";
 
-export function createApp(container: DependencyContainer = diContainer): Express {
+export function createApp(container: DependencyContainer = diContainer, coursePackagesEnabled = env.COURSE_PACKAGES_ENABLED): Express {
+  // Explicit app configurations allow isolated tests of both flag states. Runtime follows validated environment configuration.
+  const coursesEnabled = env.NODE_ENV === "test" ? coursePackagesEnabled : env.COURSE_PACKAGES_ENABLED;
   const app = express();
   app.disable("x-powered-by");
 
@@ -35,6 +39,9 @@ export function createApp(container: DependencyContainer = diContainer): Express
     }));
   }
 
+  if (coursesEnabled) {
+    app.use(`${env.API_PREFIX}/courses/admin`, (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+  }
   app.use(env.API_PREFIX, generalRateLimiter);
   app.use(env.API_PREFIX, csrfMiddleware);
   app.use(compression());
@@ -61,6 +68,9 @@ export function createApp(container: DependencyContainer = diContainer): Express
     app.use(`${env.API_PREFIX}/master-data`, masterDataRoutes);
   }
 
+  if (coursesEnabled && container.isRegistered(DI_TOKENS.COURSES.CONTROLLER)) {
+    app.use(`${env.API_PREFIX}/courses`, createCoursePackageRouter(container.resolve<CoursePackageController>(DI_TOKENS.COURSES.CONTROLLER)));
+  }
   app.use(notFoundMiddleware);
   app.use(errorMiddleware);
   return app;
