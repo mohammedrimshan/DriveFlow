@@ -35,7 +35,7 @@ The existing Auth user response exposes safe account fields and supports nullabl
 | Method and path | Authentication and authorization | Request | Response and restrictions |
 | --- | --- | --- | --- |
 | `POST /auth/register/staff` | Public | Email and password | **201** safe Auth user. Preserve strict email/password validation and global email uniqueness. **400**, **409**. |
-| `POST /auth/register/student` | Public legacy compatibility endpoint | Email and password | **201** safe Auth user, using the existing account-only implementation. It does not enforce mobile OTP verification. Decide how to constrain or retire this path before revised mobile-only rollout. **400**, **409**. |
+| `POST /auth/register/student` | Public legacy compatibility endpoint | Email and password | **201** safe Auth user, using the existing account-only implementation. It does not enforce mobile OTP verification. The revised mobile-registration flag disables this compatibility endpoint. Its long-term retirement policy remains pending. **400**, **409**. |
 | `POST /auth/login` | Public, rate-limited | Password and exactly one of email or phone | **200** safe Auth user and cookies. Normalize the identifier. Phone resolves only verified Students, with role derived by the server. **400**, **401**, **403**, **429**. |
 | `POST /auth/refresh` | Refresh cookie | No body | **200** safe Auth user and rotated cookies. Enforce token ownership, expiry, revocation, account status, and security version. **401**, **403**. |
 | `POST /auth/logout` | Existing refresh cookie if present | No body | **200** acknowledgement and cookie clearing. Preserve the existing revocation behavior. |
@@ -51,7 +51,7 @@ A complete-step request contains the complete data for that step and `revision`.
 
 ## Self-registration drafts
 
-The following table describes the existing feature-flagged legacy dual-contact routes. The revised mobile-only registration workflow will receive approved contracts in Phase 7.5.
+The following table describes the existing feature-flagged legacy dual-contact routes. The revised mobile-only registration implementation is documented in the Phase 7.5 section below.
 
 All `current` routes derive the draft from the restricted session. `SELF_REGISTRATION` permits contact verification. `CONTACT_VERIFIED_REGISTRATION` permits profile completion and activation. Missing, invalid, expired, and revoked credentials return **401**. A valid restricted credential with insufficient scope returns **403**. Staff handoff continues to use `HANDOFF_VERIFICATION` and `STUDENT_REGISTRATION` in the planned staff workflow.
 
@@ -113,12 +113,12 @@ Phase 7.3A implements generation-aware use cases for `STUDENT_REGISTRATION`, `FO
 
 The trusted application resolver derives authorization fields and client IP from the parent operation and trusted request context. It must fence the revocable dependencies within the caller-owned transaction, including each retry. It must reject stale, expired or revoked authorization. Proof consumption remains internal and atomic with the authorized business operation. Internal binding digests, request/dispatch ownership digests, OTP hashes and raw authorization state are excluded from public responses. [Internal DTOs](../../../backend/src/modules/otp/application/dto/otp.dto.ts) · [Revised policy](DATABASE_DESIGN.md#revised-otp-policy)
 
-### Planned revised workflow HTTP integration
+### Revised workflow HTTP integration
 
-| Workflow | Pending contract work |
+| Workflow | Contract status |
 | --- | --- |
-| Mobile-only student registration (7.5) | Authorize and verify the mobile, enforce read-only verified contact, validate the unified form, password and CAPTCHA and create the account through the approved workflow. |
-| Course packages and admission (7.4/7.6) | Define authorized package and payment/admission operations, omit prices from student-facing responses, and enforce backend-owned pricing and audited payment confirmation and approval. |
+| Mobile-only student registration (7.5) | Implemented and developer-verified. Mobile authorization and verification, read-only verified contact, unified form validation, password creation, CAPTCHA and atomic submission are documented below. |
+| Course packages and admission (7.4/7.6) | Course management and price-private Student selection are implemented and developer-verified. Payment confirmation and admission approval remain Phase 7.6 work. |
 | Password recovery (7.11A) | Define eligible parent recovery authorization, OTP proof and credential lifecycle. |
 | Mobile-number change (7.11B) | Define the authorized change/restart lifecycle, verification and approval requirements. |
 
@@ -186,3 +186,25 @@ Student routes require a normal session for the owning approved Student. Staff r
 | Review request concurrency tokens and stale-state handling | Request lifecycle operations and profile review actions |
 | Existing password-change method versus supplied method | Preserve `PATCH`. Approval is needed before adding `POST`. |
 | Disabled submission response | Final submission stays disabled until Documents integration. |
+
+## Phase 7.5 mobile-first API
+
+Implemented and developer-verified. Live frontend registration and production deployment remain pending. All paths below use the prefix `/api/v1/students/mobile-registration`. Responses use the existing success/error envelope. Mutations require the configured trusted Origin CSRF policy and strict bodies. Responses are `Cache-Control: no-store`. The restricted HttpOnly `driveflow_draft_session` cookie uses the existing `/api/v1` path and environment-specific Secure/SameSite policies. It is established at start and replaced at verification/restart, never returned in JSON. Normal Auth remains independent.
+
+| Method and suffix | Scope | Body or query | Success data |
+| --- | --- | --- | --- |
+| POST (root) | Public | `{phone}` | 201 draft state and restricted cookie |
+| GET (root) | Either revised scope | Empty query | 200 draft state |
+| POST `/otp/issue` | MOBILE_VERIFICATION | `{revision,requestId,captchaToken}` | 200 delivery result |
+| POST `/otp/resend` | MOBILE_VERIFICATION | `{revision,requestId,captchaToken,challengeId,generation}` | 200 delivery result |
+| POST `/otp/verify` | MOBILE_VERIFICATION | `{revision,challengeId,generation,otp}` | 200 verified draft state and rotated cookie |
+| POST `/restart` | Either revised scope | `{revision,phone}` | 200 cleared state and replacement cookie |
+| PUT `/personal-details` | MOBILE_VERIFIED_REGISTRATION | `{revision,personalDetails}` (existing details contract) | 200 draft state |
+| PUT `/addresses` | MOBILE_VERIFIED_REGISTRATION | `{revision,presentAddress,permanent}` (existing addresses contract) | 200 draft state |
+| GET `/courses` | MOBILE_VERIFIED_REGISTRATION | Optional positive integer `page`, `limit` | 200 `{items,page,limit,total,totalPages}` |
+| PUT `/course` | MOBILE_VERIFIED_REGISTRATION | `{revision,id,version}` | 200 draft state |
+| POST `/submit` | MOBILE_VERIFIED_REGISTRATION | `{revision,password,passwordConfirmation,captchaToken}` | 201 `{activated:true,loginRequired:true}`, clears restricted cookie |
+
+Draft state includes `id`, `revision`, `expiresAt`, `mobileVerified`, `captchaBinding`. Verified state additionally includes `phone`, `personalDetails`, `presentAddress`, `permanentAddress` and nullable `selectedCourse:{id,version}`. Dates of birth use YYYY-MM-DD. OTP delivery is `{channel:"SMS",delivery:"accepted",challengeId,generation}` or `{channel:"SMS",delivery:"failed"|"uncertain"}`. UUID request IDs correlate one dispatch; OTPs are six-character strings preserving leading zero. CAPTCHA actions are `student_registration_otp` and `student_registration_activation`, with the current opaque `captchaBinding` supplied as cdata. Obtain fresh CAPTCHA authorization for each dispatch or submission attempt.
+
+Course items contain only `{id,version,includesTheory,vehicleClasses:[{id,label}]}` where every label is controlled non-null text. Eligible packages contain only active, existing vehicle classes with recognized codes LMV, MCWG, MCWOG or TRANS. Unidentified packages are excluded before pagination and total counting. Selection and final submission revalidate authoritative reference eligibility and return `COURSE_PACKAGE_UNAVAILABLE` on an ineligible Course. No arbitrary Course names, codes, descriptions, private prices or snapshot data are returned. Selection conflicts require refresh and explicit reselection. Verified registration may use eligible Master Data dropdown/postal reads except the raw vehicle-class route. The legacy dual-contact routes and legacy email-only Student registration endpoint are unavailable while revised registration is enabled. Pending normal Student accounts may log in and restore Auth sessions but cannot access Master Data. Error responses use HTTP 400 `VALIDATION_ERROR` or `OTP_INVALID`, 401 `AUTHENTICATION_ERROR`, 403 `AUTHORIZATION_ERROR` or `CSRF_VALIDATION_FAILED`, 404 `RESOURCE_NOT_FOUND` for disabled routes or `COURSE_PACKAGE_NOT_FOUND` for a missing submission Course, 409 `DUPLICATE_RESOURCE` for stale revision/duplicate registration, `OTP_CONFLICT`, `COURSE_PACKAGE_VERSION_CONFLICT` or `COURSE_PACKAGE_UNAVAILABLE`, 410 `OTP_EXPIRED`, 429 `RATE_LIMIT_EXCEEDED` and 503 `EXTERNAL_SERVICE_UNAVAILABLE`. Failed or uncertain SMS delivery must not be automatically retried.
