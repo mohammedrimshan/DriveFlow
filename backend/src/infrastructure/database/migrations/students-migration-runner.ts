@@ -59,7 +59,7 @@ export async function runStudentsMigration(db: mongo.Db, options: IStudentsMigra
   // Without proven v2 provenance, redeemable challenges created under the old uniqueness rule must be reissued.
   const now = new Date();
   const otp = await runMigrationStage({ stage: "invalidate-legacy-otp", collection: "otp_challenges" },
-    () => db.collection("otp_challenges").updateMany(incompatibleLiveOtpFilter(installed.legacyOtpIndexes > 0), {
+    () => db.collection("otp_challenges").updateMany({ $and: [incompatibleLiveOtpFilter(installed.legacyOtpIndexes > 0), { policyVersion: { $exists: false }, bindingVersion: { $exists: false } }] }, {
       $set: {
         status: OtpStatus.INVALIDATED, otpHash: null, proofExpiresAt: null,
         updatedAt: now, purgeAt: new Date(now.getTime() + OTP_CONFIG.METADATA_RETENTION_MS),

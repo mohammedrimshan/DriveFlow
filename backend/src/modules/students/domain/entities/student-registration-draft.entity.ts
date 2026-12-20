@@ -7,6 +7,17 @@ import type {
   IStudentPresentAddress,
 } from "./student-address.entity.js";
 import type { IStudentPersonalDetails } from "./student-personal-details.entity.js";
+import type { MOBILE_REGISTRATION_POLICY_VERSION } from "../../../../config/registration-draft.config.js";
+
+export interface IVerifiedRegistrationMobile extends IVerifiedRegistrationContacts {
+  phoneRevision: number;
+  phone: string;
+}
+
+export interface ISelectedCourse {
+  id: string;
+  version: number;
+}
 
 export type DraftRegistrationSource =
   | RegistrationSource.SELF
@@ -27,6 +38,10 @@ export interface IVerifiedRegistrationContacts {
 }
 
 export interface IStudentRegistrationDraft {
+  policyVersion?: typeof MOBILE_REGISTRATION_POLICY_VERSION;
+  authorizationFence?: number;
+  verifiedMobile?: IVerifiedRegistrationMobile | null;
+  selectedCourse?: ISelectedCourse | null;
   id: string;
   registrationSource: DraftRegistrationSource;
   createdByUserId: string | null;

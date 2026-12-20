@@ -64,6 +64,9 @@ process.env.STUDENT_SELF_REGISTRATION_ENABLED = result.parsed.STUDENT_SELF_REGIS
 const coursesEnabled = result.parsed.COURSE_PACKAGES_ENABLED ?? "false";
 if (coursesEnabled !== "false" && coursesEnabled !== "true") throw new Error("Invalid Course packages test configuration");
 process.env.COURSE_PACKAGES_ENABLED = coursesEnabled;
+const mobileEnabled = result.parsed.STUDENT_MOBILE_REGISTRATION_ENABLED ?? "false";
+if (mobileEnabled !== "false") throw new Error("Mobile registration deployment flag must remain disabled during regression tests");
+process.env.STUDENT_MOBILE_REGISTRATION_ENABLED = mobileEnabled;
 for (const variable of ["OTP_HASH_SECRET", "EMAIL_OTP_PROVIDER", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"] as const) {
   const value = result.parsed[variable];
   if (value === undefined) delete process.env[variable];

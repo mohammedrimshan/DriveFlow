@@ -20,6 +20,11 @@ export interface ICoursePackagePage<T> {
   readonly totalPages: number;
 }
 
+export type RegistrationCourseChoice = Pick<ICoursePackage, "id" | "version" | "vehicleClassIds" | "includesTheory">;
+export interface IRegistrationCourseRepository extends Pick<ICoursePackageRepository, "findById"> {
+  listRegistrationChoices(activeVehicleClassIds: readonly string[], pagination: ICoursePackagePagination): Promise<ICoursePackagePage<RegistrationCourseChoice>>;
+}
+
 export interface ICoursePackageMutationCondition {
   readonly id: string;
   readonly expectedVersion: number;

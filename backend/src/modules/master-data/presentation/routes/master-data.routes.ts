@@ -3,6 +3,8 @@ import { Router, type RequestHandler } from "express";
 import {
   authMiddleware,
 } from "../../../../middleware/auth.middleware.js";
+import { UserRole, VerificationStatus } from "../../../../shared/constants/enums/index.js";
+import { ForbiddenError } from "../../../../shared/errors/index.js";
 
 import {
   validateRequest,
@@ -39,7 +41,13 @@ import {
 
 import adminMasterDataRoutes from "./admin-master-data.routes.js";
 
-export function createMasterDataRouter(readAccess: RequestHandler = authMiddleware): Router {
+export const normalMasterDataReadAccess: RequestHandler = (req, res, next) => authMiddleware(req, res, (error?: unknown) => {
+  if (error) return next(error);
+  if (req.auth?.role === UserRole.STUDENT && req.auth.verificationStatus === VerificationStatus.PENDING) return next(new ForbiddenError());
+  next();
+});
+
+export function createMasterDataRouter(readAccess: RequestHandler = normalMasterDataReadAccess): Router {
   const router = Router();
 
   const masterDataController = new MasterDataController();

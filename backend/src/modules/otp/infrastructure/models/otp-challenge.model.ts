@@ -66,7 +66,7 @@ const otpChallengeSchema = new Schema<IOtpChallengeModel>({
     type: [otpIssueHistorySchema], default: undefined, select: false, required: requiredForRevised,
     validate: (entries: IOtpIssueHistoryEntry[]) => entries.length <= OTP_CONFIG.MAX_ISSUE_HISTORY_ENTRIES,
   },
-}, { collection: "otp_challenges", timestamps: true, versionKey: false, strict: "throw" });
+}, { collection: "otp_challenges", timestamps: true, versionKey: false, strict: "throw", autoCreate: false, autoIndex: false });
 
 otpChallengeSchema.index(
   { subjectType: 1, subjectId: 1, purpose: 1, channel: 1 },

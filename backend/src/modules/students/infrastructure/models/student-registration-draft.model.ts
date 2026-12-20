@@ -1,4 +1,5 @@
 import { Schema, model, type Model, type Types } from "mongoose";
+import { MOBILE_REGISTRATION_POLICY_VERSION } from "../../../../config/registration-draft.config.js";
 
 import {
   RegistrationDraftStatus,
@@ -23,7 +24,7 @@ import {
 export interface IStudentRegistrationDraftModel extends Omit<
   IStudentRegistrationDraft,
   "id" | "createdByUserId" | "personalDetails" | "presentAddress" | "permanentAddress" |
-  "selectedVehicleClassIds" | "handoffInformation" | "activatedUserId" | "verifiedContacts"
+  "selectedVehicleClassIds" | "handoffInformation" | "activatedUserId" | "verifiedContacts" | "verifiedMobile" | "selectedCourse"
 > {
   createdByUserId: Types.ObjectId | null;
   personalDetails: IStudentPersonalDetailsModel | null;
@@ -37,6 +38,8 @@ export interface IStudentRegistrationDraftModel extends Omit<
     verifiedAt: Date;
     expiresAt: Date;
   } | null;
+  verifiedMobile?: { sessionId: Types.ObjectId; verifiedAt: Date; expiresAt: Date; phone: string; phoneRevision: number } | null;
+  selectedCourse?: { id: Types.ObjectId; version: number } | null;
 }
 
 const verifiedContactsSchema = new Schema<NonNullable<IStudentRegistrationDraftModel["verifiedContacts"]>>({
@@ -46,6 +49,11 @@ const verifiedContactsSchema = new Schema<NonNullable<IStudentRegistrationDraftM
 }, { _id: false, strict: "throw" });
 
 const studentRegistrationDraftSchema = new Schema<IStudentRegistrationDraftModel>({
+  policyVersion: { type: Number, enum: [MOBILE_REGISTRATION_POLICY_VERSION], default: undefined, immutable: true },
+  authorizationFence: { type: Number, default: undefined, min: 0, validate: Number.isSafeInteger },
+  verifiedMobile: { type: new Schema<NonNullable<IStudentRegistrationDraftModel["verifiedMobile"]>>({ sessionId: { type: Schema.Types.ObjectId, required: true }, verifiedAt: { type: Date, required: true },
+    expiresAt: { type: Date, required: true }, phone: { type: String, required: true }, phoneRevision: { type: Number, min: 0, required: true, validate: Number.isSafeInteger } }, { _id: false, strict: "throw" }), default: undefined },
+  selectedCourse: { type: new Schema<NonNullable<IStudentRegistrationDraftModel["selectedCourse"]>>({ id: { type: Schema.Types.ObjectId, required: true }, version: { type: Number, required: true, min: 1, validate: Number.isSafeInteger } }, { _id: false, strict: "throw" }), default: undefined },
   registrationSource: {
     type: String,
     enum: [RegistrationSource.SELF, RegistrationSource.STAFF_ASSISTED],
@@ -72,7 +80,7 @@ const studentRegistrationDraftSchema = new Schema<IStudentRegistrationDraftModel
   revision: { type: Number, required: true, min: 1, validate: Number.isInteger },
   expiresAt: { type: Date, required: true },
   purgeAt: { type: Date, required: true },
-}, { collection: "student_registration_drafts", timestamps: true, versionKey: false, strict: "throw" });
+}, { collection: "student_registration_drafts", timestamps: true, versionKey: false, strict: "throw", autoCreate: false, autoIndex: false });
 
 studentRegistrationDraftSchema.index(
   { createdByUserId: 1, status: 1, updatedAt: -1 },

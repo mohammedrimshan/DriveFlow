@@ -19,6 +19,10 @@ export class StudentRegistrationDraftMapper {
   // Full domain mapping requires explicit selection of the handoff hash when a handoff exists.
   static toEntity(document: HydratedDocument<IStudentRegistrationDraftModel>): IStudentRegistrationDraft {
     return {
+      ...(document.policyVersion === undefined ? {} : { policyVersion: document.policyVersion, authorizationFence: document.authorizationFence,
+        verifiedMobile: document.verifiedMobile == null ? null : { sessionId: document.verifiedMobile.sessionId.toHexString(), verifiedAt: document.verifiedMobile.verifiedAt,
+          expiresAt: document.verifiedMobile.expiresAt, phone: document.verifiedMobile.phone, phoneRevision: document.verifiedMobile.phoneRevision },
+        selectedCourse: document.selectedCourse == null ? null : { id: document.selectedCourse.id.toHexString(), version: document.selectedCourse.version } }),
       id: document._id.toHexString(),
       registrationSource: document.registrationSource,
       createdByUserId: toNullableId(document.createdByUserId),
@@ -49,6 +53,9 @@ export class StudentRegistrationDraftMapper {
 
   static toPersistence(entity: IStudentRegistrationDraft): IStudentRegistrationDraftModel & { _id: Types.ObjectId } {
     return {
+      ...(entity.policyVersion === undefined ? {} : { policyVersion: entity.policyVersion, authorizationFence: entity.authorizationFence,
+        verifiedMobile: entity.verifiedMobile == null ? null : { ...entity.verifiedMobile, sessionId: new Types.ObjectId(entity.verifiedMobile.sessionId) },
+        selectedCourse: entity.selectedCourse == null ? null : { id: new Types.ObjectId(entity.selectedCourse.id), version: entity.selectedCourse.version } }),
       _id: new Types.ObjectId(entity.id),
       registrationSource: entity.registrationSource,
       createdByUserId: toNullableObjectId(entity.createdByUserId),

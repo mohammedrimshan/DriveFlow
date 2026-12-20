@@ -46,7 +46,10 @@ export const registerDependencies = (
     if (smsConfig.SMS_PROVIDER !== "disabled") registerOtpDependencies(container, settings);
     return;
   }
-  if (env.STUDENT_SELF_REGISTRATION_ENABLED && smsConfig.SMS_PROVIDER === "disabled") {
+  if (env.STUDENT_MOBILE_REGISTRATION_ENABLED && (env.STUDENT_SELF_REGISTRATION_ENABLED || !env.COURSE_PACKAGES_ENABLED || env.NODE_ENV === "production")) {
+    throw new Error(ErrorMessage.EXTERNAL_SERVICE_UNAVAILABLE);
+  }
+  if ((env.STUDENT_SELF_REGISTRATION_ENABLED || env.STUDENT_MOBILE_REGISTRATION_ENABLED) && smsConfig.SMS_PROVIDER === "disabled") {
     throw new Error(ErrorMessage.EXTERNAL_SERVICE_UNAVAILABLE);
   }
 
@@ -69,8 +72,8 @@ export const registerDependencies = (
   registerAuthDependencies(container);
   registerMasterDataDependencies(container);
   if (env.COURSE_PACKAGES_ENABLED) registerCourseDependencies(container);
-  if (env.STUDENT_SELF_REGISTRATION_ENABLED) {
-    registerStudentRegistrationDependencies(container, settings);
+  if (env.STUDENT_SELF_REGISTRATION_ENABLED || env.STUDENT_MOBILE_REGISTRATION_ENABLED) {
+    registerStudentRegistrationDependencies(container, settings, env.STUDENT_MOBILE_REGISTRATION_ENABLED);
   }
 
   initializedContainers.set(container, smsConfig);

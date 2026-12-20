@@ -1,8 +1,8 @@
 import { Types, type QueryFilter, type UpdateQuery } from "mongoose";
 import { z } from "zod";
 
-import { getMongoSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
-import { REGISTRATION_DRAFT_CONFIG } from "../../../../config/registration-draft.config.js";
+import { getMongoSession, requireMongoTransactionSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
+import { MOBILE_REGISTRATION_POLICY_VERSION, REGISTRATION_DRAFT_CONFIG } from "../../../../config/registration-draft.config.js";
 import { ErrorMessage, OtpChannel, RegistrationDraftStatus, RegistrationSource } from "../../../../shared/constants/enums/index.js";
 import { ValidationError } from "../../../../shared/errors/index.js";
 import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
@@ -11,6 +11,7 @@ import type { IStudentRegistrationDraft } from "../../domain/entities/student-re
 import type {
   CreateStudentRegistrationDraftData,
   IStudentRegistrationDraftRepository,
+  IMobileRegistrationDraftRepository, MobileDraftCondition, MobileDraftMutation,
 } from "../../domain/repositories/student-registration-draft.repository.interface.js";
 import type { StudentRegistrationStep } from "../../domain/repositories/student-profile.repository.interface.js";
 import { toRegistrationHandoffPersistence } from "../mappers/student-embedded.mapper.js";
@@ -28,10 +29,11 @@ type ContactBinding = Parameters<IStudentRegistrationDraftRepository["authorizeV
 type VerifiedDraftCondition = Parameters<IStudentRegistrationDraftRepository["activateVerifiedSelfRegistration"]>[0];
 const canonicalEmail = z.string().trim().toLowerCase().pipe(z.email());
 
-export class StudentRegistrationDraftRepository implements IStudentRegistrationDraftRepository {
+export class StudentRegistrationDraftRepository implements IStudentRegistrationDraftRepository, IMobileRegistrationDraftRepository {
   async create(
     data: CreateStudentRegistrationDraftData, context?: ITransactionContext,
   ): Promise<IStudentRegistrationDraft> {
+    if (data.policyVersion !== undefined) throw new ValidationError();
     const session = getMongoSession(context, StudentRegistrationDraftModel.db);
     const now = new Date();
     const document = new StudentRegistrationDraftModel(StudentRegistrationDraftMapper.toPersistence({
@@ -39,6 +41,79 @@ export class StudentRegistrationDraftRepository implements IStudentRegistrationD
       emailVerificationRevision: 0, phoneVerificationRevision: 0, verifiedContacts: null,
     }));
     return StudentRegistrationDraftMapper.toEntity(await document.save({ session }));
+  }
+
+  async createMobile(phone: string, expiresAt: Date, context: ITransactionContext): Promise<IStudentRegistrationDraft> {
+    const session = requireMongoTransactionSession(context, StudentRegistrationDraftModel.db);
+    const now = new Date();
+    if (normalizeIndianMobile(phone) !== phone || expiresAt <= now || expiresAt.getTime() - now.getTime() > REGISTRATION_DRAFT_CONFIG.DRAFT_VALIDITY_MS) throw new ValidationError();
+    const document = new StudentRegistrationDraftModel(StudentRegistrationDraftMapper.toPersistence({
+      id: new Types.ObjectId().toHexString(), policyVersion: MOBILE_REGISTRATION_POLICY_VERSION, authorizationFence: 0,
+      registrationSource: RegistrationSource.SELF, createdByUserId: null, status: RegistrationDraftStatus.IN_PROGRESS,
+      proposedPhone: phone, proposedEmail: null, emailVerificationRevision: 0, phoneVerificationRevision: 0,
+      verifiedContacts: null, verifiedMobile: null, selectedCourse: null, personalDetails: null, presentAddress: null, permanentAddress: null,
+      selectedVehicleClassIds: [], handoffInformation: null, activatedUserId: null, activatedAt: null, revision: 1,
+      expiresAt, purgeAt: expiresAt, createdAt: now, updatedAt: now,
+    }));
+    return StudentRegistrationDraftMapper.toEntity(await document.save({ session }));
+  }
+
+  async findMobileById(id: string, context?: ITransactionContext): Promise<IStudentRegistrationDraft | null> {
+    const document = await StudentRegistrationDraftModel.findOne({ _id: new Types.ObjectId(id), policyVersion: MOBILE_REGISTRATION_POLICY_VERSION })
+      .session(getMongoSession(context, StudentRegistrationDraftModel.db)).exec();
+    return document ? StudentRegistrationDraftMapper.toEntity(document) : null;
+  }
+
+  private mobileFilter(condition: MobileDraftCondition): QueryFilter<IStudentRegistrationDraftModel> {
+    if (!Number.isSafeInteger(condition.revision) || condition.revision < 1 || condition.revision >= Number.MAX_SAFE_INTEGER ||
+      !Number.isSafeInteger(condition.phoneRevision) || condition.phoneRevision < 0 || condition.phoneRevision >= Number.MAX_SAFE_INTEGER) throw new ValidationError();
+    return { _id: new Types.ObjectId(condition.id), policyVersion: MOBILE_REGISTRATION_POLICY_VERSION,
+      registrationSource: RegistrationSource.SELF, status: RegistrationDraftStatus.IN_PROGRESS, activatedUserId: null,
+      revision: condition.revision, phoneVerificationRevision: condition.phoneRevision, expiresAt: { $gt: condition.now } };
+  }
+
+  async fenceMobile(condition: MobileDraftCondition, context: ITransactionContext): Promise<boolean> {
+    const session = requireMongoTransactionSession(context, StudentRegistrationDraftModel.db);
+    const result = await StudentRegistrationDraftModel.updateOne({ ...this.mobileFilter(condition),
+      authorizationFence: { $gte: 0, $lt: Number.MAX_SAFE_INTEGER } }, { $inc: { authorizationFence: 1 } }, { session, timestamps: false }).exec();
+    return result.modifiedCount === 1;
+  }
+
+  async mutateMobile(condition: MobileDraftCondition, mutation: MobileDraftMutation, context: ITransactionContext): Promise<IStudentRegistrationDraft | null> {
+    const session = requireMongoTransactionSession(context, StudentRegistrationDraftModel.db);
+    const filter = this.mobileFilter(condition);
+    let update: UpdateQuery<IStudentRegistrationDraftModel>;
+    switch (mutation.action) {
+      case "verify":
+        if (mutation.grant.phoneRevision !== condition.phoneRevision || mutation.grant.expiresAt <= condition.now || mutation.grant.verifiedAt > condition.now) throw new ValidationError();
+        filter.verifiedMobile = null;
+        filter.proposedPhone = mutation.grant.phone;
+        filter.expiresAt = { $gt: condition.now, $gte: mutation.grant.expiresAt };
+        update = { $set: { verifiedMobile: { ...mutation.grant, sessionId: new Types.ObjectId(mutation.grant.sessionId) } } };
+        break;
+      case "restart":
+        if (normalizeIndianMobile(mutation.phone) !== mutation.phone) throw new ValidationError();
+        update = { $set: { proposedPhone: mutation.phone, proposedEmail: null, verifiedMobile: null, verifiedContacts: null,
+          personalDetails: null, presentAddress: null, permanentAddress: null, selectedVehicleClassIds: [], selectedCourse: null, handoffInformation: null },
+          $inc: { phoneVerificationRevision: 1 } };
+        break;
+      case "save":
+        filter["verifiedMobile.expiresAt"] = { $gt: condition.now };
+        update = { $set: toRegistrationStepPersistence(mutation.step) };
+        break;
+      case "select":
+        filter["verifiedMobile.expiresAt"] = { $gt: condition.now };
+        update = { $set: { selectedCourse: { id: new Types.ObjectId(mutation.course.id), version: mutation.course.version } } };
+        break;
+      case "finalize":
+        filter["verifiedMobile.expiresAt"] = { $gt: condition.now };
+        update = { $set: { ...this.activationUpdate({ ...condition, expectedRevision: condition.revision, expectedStatus: RegistrationDraftStatus.IN_PROGRESS }, mutation.userId, mutation.purgeAt).$set,
+          verifiedMobile: null, selectedCourse: null } };
+        break;
+    }
+    const document = await StudentRegistrationDraftModel.findOneAndUpdate(filter, { ...update, $inc: { ...update.$inc, revision: 1 } },
+      { session, returnDocument: "after", runValidators: true }).exec();
+    return document ? StudentRegistrationDraftMapper.toEntity(document) : null;
   }
 
   findById(id: string, context?: ITransactionContext): Promise<IStudentRegistrationDraft | null> {
@@ -229,7 +304,7 @@ export class StudentRegistrationDraftRepository implements IStudentRegistrationD
   private async find(
     filter: QueryFilter<IStudentRegistrationDraftModel>, context?: ITransactionContext,
   ): Promise<IStudentRegistrationDraft | null> {
-    const document = await StudentRegistrationDraftModel.findOne(filter)
+    const document = await StudentRegistrationDraftModel.findOne({ ...filter, policyVersion: { $exists: false } })
       .select("+handoffInformation.tokenHash")
       .session(getMongoSession(context, StudentRegistrationDraftModel.db)).exec();
     return document === null ? null : StudentRegistrationDraftMapper.toEntity(document);
@@ -242,6 +317,7 @@ export class StudentRegistrationDraftRepository implements IStudentRegistrationD
     const document = await StudentRegistrationDraftModel.findOneAndUpdate(
       {
         _id: new Types.ObjectId(condition.id),
+        policyVersion: { $exists: false },
         revision: condition.expectedRevision,
         expiresAt: { $gt: condition.now },
         ...additionalFilter,

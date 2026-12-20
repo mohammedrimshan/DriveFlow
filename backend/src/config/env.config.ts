@@ -34,6 +34,7 @@ const envSchema = z
     }).default(false),
 
     COURSE_PACKAGES_ENABLED: coursePackagesEnabledSchema,
+    STUDENT_MOBILE_REGISTRATION_ENABLED: coursePackagesEnabledSchema,
 
     // Database Configuration
 

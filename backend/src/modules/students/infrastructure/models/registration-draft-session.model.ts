@@ -15,7 +15,7 @@ const registrationDraftSessionSchema = new Schema<IRegistrationDraftSessionModel
   expiresAt: { type: Date, required: true },
   revokedAt: { type: Date, default: null },
   lastUsedAt: { type: Date, default: null },
-}, { collection: "registration_draft_sessions", timestamps: true, versionKey: false, strict: "throw" });
+}, { collection: "registration_draft_sessions", timestamps: true, versionKey: false, strict: "throw", autoCreate: false, autoIndex: false });
 
 registrationDraftSessionSchema.index({ credentialHash: 1 }, { name: "uq_draft_session_credential", unique: true });
 registrationDraftSessionSchema.index({ draftId: 1, revokedAt: 1 }, { name: "idx_draft_sessions_revocation" });

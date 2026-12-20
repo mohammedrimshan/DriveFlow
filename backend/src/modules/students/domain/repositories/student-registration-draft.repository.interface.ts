@@ -5,7 +5,24 @@ import type { StudentRegistrationStep } from "./student-profile.repository.inter
 import type {
   IRegistrationHandoff,
   IStudentRegistrationDraft,
+  ISelectedCourse,
+  IVerifiedRegistrationMobile,
 } from "../entities/student-registration-draft.entity.js";
+
+export type MobileDraftCondition = { id: string; revision: number; phoneRevision: number; now: Date };
+export type MobileDraftMutation =
+  | { action: "verify"; grant: IVerifiedRegistrationMobile }
+  | { action: "restart"; phone: string }
+  | { action: "save"; step: Exclude<StudentRegistrationStep, { step: "vehicleClasses" }> }
+  | { action: "select"; course: ISelectedCourse }
+  | { action: "finalize"; userId: string; purgeAt: Date };
+
+export interface IMobileRegistrationDraftRepository {
+  createMobile(phone: string, expiresAt: Date, context: ITransactionContext): Promise<IStudentRegistrationDraft>;
+  findMobileById(id: string, context?: ITransactionContext): Promise<IStudentRegistrationDraft | null>;
+  fenceMobile(condition: MobileDraftCondition, context: ITransactionContext): Promise<boolean>;
+  mutateMobile(condition: MobileDraftCondition, mutation: MobileDraftMutation, context: ITransactionContext): Promise<IStudentRegistrationDraft | null>;
+}
 
 export type CreateStudentRegistrationDraftData = Omit<
   IStudentRegistrationDraft,

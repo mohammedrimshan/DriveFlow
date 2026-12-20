@@ -1,0 +1,21 @@
+import { z } from "zod";
+import { OTP_CONFIG } from "../../../../config/otp.config.js";
+import { ErrorMessage } from "../../../../shared/constants/enums/index.js";
+import { normalizeIndianMobile } from "../../../../shared/validators/indian-mobile.validator.js";
+import { isOtpId } from "../../../otp/application/services/otp-authorization.js";
+import { coursePackageListSchema } from "../../../courses/presentation/validators/course-package.validator.js";
+import { activateDraftSchema } from "./self-registration.validator.js";
+
+const phone = z.string().transform(normalizeIndianMobile).pipe(z.string());
+export const startMobileRegistrationSchema = z.strictObject({ phone });
+const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+export const restartMobileRegistrationSchema = z.strictObject({ phone, revision });
+const requestId = z.string().uuid();
+const captchaToken = activateDraftSchema.shape.captchaToken;
+export const issueMobileOtpSchema = z.strictObject({ revision, requestId, captchaToken });
+const challenge = { challengeId: z.string().refine(isOtpId), generation: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) };
+export const resendMobileOtpSchema = z.strictObject({ revision, requestId, captchaToken, ...challenge });
+export const verifyMobileOtpSchema = z.strictObject({ revision, ...challenge, otp: z.string().length(OTP_CONFIG.LENGTH).refine((value) => !/[^0-9]/.test(value), ErrorMessage.INVALID_REQUEST) });
+export const selectRegistrationCourseSchema = z.strictObject({ revision, id: z.string().regex(/^[a-fA-F0-9]{24}$/), version: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) });
+export const registrationCourseQuerySchema = coursePackageListSchema.refine((query) => query.isActive === undefined && query.search === undefined, ErrorMessage.INVALID_REQUEST);
+export const emptyRegistrationQuerySchema = z.strictObject({});

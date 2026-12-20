@@ -19,6 +19,7 @@ import {
   runMigrationStage, StudentsMigrationFailure,
 } from "../../../src/infrastructure/database/migrations/students-migration-diagnostics.js";
 import { runStudentsMigration } from "../../../src/infrastructure/database/migrations/students-migration-runner.js";
+import { inspectStudentsMigration } from "../../../src/infrastructure/database/migrations/students-migration-preflight.js";
 import { AccountStatus, RegistrationSource, UserRole } from "../../../src/shared/constants/enums/index.js";
 
 const target = ["--database", "driveflow", "--confirm-database", "driveflow", "--replica-set", "rs0"];
@@ -40,6 +41,7 @@ function fixture(settings: {
   interruptIndexBuild?: string;
   missingAfterCreate?: string;
   versionedSessionWithoutUserVersion?: boolean;
+  revisedRecords?: boolean;
 } = {}) {
   const userId = new mongo.ObjectId();
   const profiles = new Map<string, mongo.Document>();
@@ -72,6 +74,7 @@ function fixture(settings: {
       } else if (json.includes("incompatibleActiveSessions")) {
         row = { activeSessionsThatCouldBeReactivatedByUserBackfill: settings.versionedSessionWithoutUserVersion ? 1 : 0 };
       } else if (last?.$count) {
+        if (settings.revisedRecords && name === "otp_challenges" && json.includes('"policyVersion":{"$exists":true}')) row = { count: 1 };
         if (json.includes("identifierUseCount") && json.includes('"_id":"$migrationEmail"')) row = { count: settings.duplicates ?? 0 };
         else if (json.includes('"verificationStatus":"APPROVED"')) row = { count: settings.approvedWithoutProfile ? 1 : 0 };
         else if (json.includes('"migrationProfiles":{"$size":0}')) row = { count: profiles.size === 0 ? 1 : 0 };
@@ -137,6 +140,12 @@ function fixture(settings: {
 }
 
 describe("students-v1 migration", () => {
+  it("blocks the historical migration when versioned OTP records exist", async () => {
+    const f = fixture({ revisedRecords: true });
+    const result = await inspectStudentsMigration(f.db, "driveflow", "rs0");
+    expect(result.blockers).toContain("mixedVersionRecords");
+    expect(f.events).toEqual([]);
+  });
   it("omits inapplicable options from the installed driver's BSON command", () => {
     const require = createRequire(import.meta.url);
     const mongooseRequire = createRequire(require.resolve("mongoose"));

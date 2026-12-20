@@ -6,7 +6,7 @@ import { ErrorMessage } from "../../../../shared/constants/enums/index.js";
 import { ValidationError } from "../../../../shared/errors/index.js";
 import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 import type { CreateCoursePackageInput, ICoursePackage, ISelectableCoursePackage, UpdateCoursePackageInput } from "../../domain/entities/course-package.entity.js";
-import type { ICoursePackageListFilter, ICoursePackageMutationCondition, ICoursePackagePage, ICoursePackageRepository } from "../../domain/repositories/course-package.repository.interface.js";
+import type { ICoursePackageListFilter, ICoursePackageMutationCondition, ICoursePackagePage, ICoursePackageRepository, IRegistrationCourseRepository, RegistrationCourseChoice } from "../../domain/repositories/course-package.repository.interface.js";
 import {
   copyCourseDate, createCoursePackage, incrementCourseVersion, incrementSubmissionFence, normalizeCourseCode,
   normalizeCoursePackageId, normalizeCourseUpdate, validateCourseBoolean, validateCoursePagination, validateCourseVersion,
@@ -40,7 +40,7 @@ function checkedPagination(input: ICoursePackagePagination): ICoursePackagePagin
   return validated;
 }
 
-export class CoursePackageRepository implements ICoursePackageRepository {
+export class CoursePackageRepository implements ICoursePackageRepository, IRegistrationCourseRepository {
   async create(input: CreateCoursePackageInput, creatorUserId: string, now: Date, context: ITransactionContext): Promise<ICoursePackage> {
     const session = requireMongoTransactionSession(context, CoursePackageModel.db);
     const entity = createCoursePackage(input, new Types.ObjectId().toHexString(), creatorUserId, now);
@@ -93,11 +93,30 @@ export class CoursePackageRepository implements ICoursePackageRepository {
     Promise<ICoursePackagePage<ISelectableCoursePackage>> {
     optionalSession();
     const page = checkedPagination(pagination);
+    const match = this.selectableMatch(activeVehicleClassIds);
+    if (!match) return { items: [], page: page.page, limit: page.limit, total: 0, totalPages: 0 };
+    return this.listPage<SelectableCoursePackagePersistence, ISelectableCoursePackage>(match, page, CoursePackageMapper.toSelectable, selectableProjection);
+  }
+
+  async listRegistrationChoices(activeVehicleClassIds: readonly string[], pagination: ICoursePackagePagination): Promise<ICoursePackagePage<RegistrationCourseChoice>> {
+    optionalSession();
+    const page = checkedPagination(pagination);
+    const match = this.selectableMatch(activeVehicleClassIds);
+    if (!match) return { items: [], page: page.page, limit: page.limit, total: 0, totalPages: 0 };
+    const projection = { _id: 1, version: 1, vehicleClassIds: 1, includesTheory: 1 } as const;
+    return this.listPage<Pick<SelectableCoursePackagePersistence, "_id" | "version" | "vehicleClassIds" | "includesTheory">, RegistrationCourseChoice>(match, page,
+      (row) => {
+        if (!(row._id instanceof Types.ObjectId) || !Array.isArray(row.vehicleClassIds) || row.vehicleClassIds.some((id) => !(id instanceof Types.ObjectId))) throw new ValidationError();
+        return { id: row._id.toHexString(), version: validateCourseVersion(row.version), vehicleClassIds: row.vehicleClassIds.map((id) => id.toHexString()), includesTheory: validateCourseBoolean(row.includesTheory) };
+      }, projection);
+  }
+
+  private selectableMatch(activeVehicleClassIds: readonly string[]): QueryFilter<ICoursePackageModel> | null {
     if (!Array.isArray(activeVehicleClassIds)) throw new ValidationError();
     const ids = Array.from(new Set(Array.from(activeVehicleClassIds, normalizeCoursePackageId)), objectId);
-    if (ids.length === 0) return { items: [], page: page.page, limit: page.limit, total: 0, totalPages: 0 };
+    if (ids.length === 0) return null;
     // The supplied authoritative set is informational. Future submission must fence the references again.
-    const match: QueryFilter<ICoursePackageModel> = {
+    return {
       isActive: true,
       "vehicleClassIds.0": { $exists: true },
       vehicleClassIds: { $type: "array", $not: { $elemMatch: { $nin: ids } } },
@@ -110,8 +129,6 @@ export class CoursePackageRepository implements ICoursePackageRepository {
         { $setIsSubset: ["$vehicleClassIds", ids] },
       ] }, false] },
     };
-    return this.listPage<SelectableCoursePackagePersistence, ISelectableCoursePackage>(
-      match, page, CoursePackageMapper.toSelectable, selectableProjection);
   }
 
   async fenceForSubmission(id: string, selectedVersion: number, context: ITransactionContext): Promise<ICoursePackage | null> {
@@ -162,7 +179,7 @@ export class CoursePackageRepository implements ICoursePackageRepository {
     return record === null ? null : CoursePackageMapper.toEntity(record);
   }
 
-  private async listPage<TRecord extends CoursePackagePersistence | SelectableCoursePackagePersistence, TEntity>(
+  private async listPage<TRecord, TEntity>(
     match: QueryFilter<ICoursePackageModel>, pagination: ICoursePackagePagination,
     map: (record: TRecord) => TEntity, projection?: Readonly<Record<string, 1>>,
   ): Promise<ICoursePackagePage<TEntity>> {

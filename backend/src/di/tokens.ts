@@ -28,6 +28,7 @@ export const DI_TOKENS = {
     VERIFY: Symbol("VerifyOtpUseCase"),
   },
   STUDENTS: {
+    MOBILE_REGISTRATION: Symbol("MobileRegistrationService"),
     DRAFT_REPOSITORY: Symbol("StudentRegistrationDraftRepository"),
     SESSION_REPOSITORY: Symbol("RegistrationDraftSessionRepository"),
     PROFILE_REPOSITORY: Symbol("StudentProfileRepository"),

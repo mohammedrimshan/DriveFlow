@@ -22,6 +22,7 @@ export * from "./registration-source.enum.js";
 export * from "./address-mode.enum.js";
 export * from "./registration-draft-status.enum.js";
 export * from "./registration-draft-session-scope.enum.js";
+export * from "./student-payment-status.enum.js";
 
 export * from "./profile-change-request-type.enum.js";
 export * from "./profile-change-request-status.enum.js";

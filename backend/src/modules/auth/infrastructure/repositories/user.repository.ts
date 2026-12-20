@@ -1,20 +1,20 @@
 import type { HydratedDocument, QueryFilter } from "mongoose";
 
-import { getMongoSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
+import { getMongoSession, requireMongoTransactionSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
 import { BaseRepository } from "../../../../infrastructure/database/repositories/base.repository.js";
 import { AccountStatus, ErrorMessage, UserRole, VerificationStatus } from "../../../../shared/constants/enums/index.js";
 import { ValidationError } from "../../../../shared/errors/index.js";
 import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 import { normalizeIndianMobile } from "../../../../shared/validators/indian-mobile.validator.js";
 import type { IUser } from "../../domain/entities/user.entity.js";
-import type { CreateUserData, IUserRepository } from "../../domain/repositories/user.repository.interface.js";
+import type { CreateUserData, IUserRepository, IMobileStudentUserRepository } from "../../domain/repositories/user.repository.interface.js";
 import { isSecurityVersion } from "../../domain/services/security-version.js";
 import { UserMapper } from "../mappers/user.mapper.js";
 import { UserModel, type IUserModel } from "../models/user.model.js";
 
 export class UserRepository
   extends BaseRepository<IUserModel, IUser, CreateUserData>
-  implements IUserRepository {
+  implements IUserRepository, IMobileStudentUserRepository {
   constructor() {
     super(UserModel);
   }
@@ -45,6 +45,15 @@ export class UserRepository
   override async create(data: CreateUserData, context?: ITransactionContext): Promise<IUser> {
     const document = new this.model(this.toPersistence(data));
     return this.toEntity(await document.save({ session: getMongoSession(context, this.model.db) }));
+  }
+
+  async createVerifiedMobileStudent(data: { phone: string; passwordHash: string }, context: ITransactionContext): Promise<IUser> {
+    const session = requireMongoTransactionSession(context, this.model.db);
+    if (normalizeIndianMobile(data.phone) !== data.phone || !data.passwordHash) throw new ValidationError();
+    const document = new this.model({ email: null, phone: data.phone, passwordHash: data.passwordHash, securityVersion: 1,
+      role: UserRole.STUDENT, accountStatus: AccountStatus.ACTIVE, verificationStatus: VerificationStatus.PENDING,
+      isEmailVerified: false, isPhoneVerified: true, lastLoginAt: null });
+    return this.toEntity(await document.save({ session }));
   }
 
   createVerifiedSelfRegisteredStudent(

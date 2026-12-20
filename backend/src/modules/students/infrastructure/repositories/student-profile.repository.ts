@@ -1,6 +1,8 @@
 import { Types, type QueryFilter, type UpdateQuery } from "mongoose";
 
-import { getMongoSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
+import { getMongoSession, requireMongoTransactionSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
+import { StudentPaymentStatus } from "../../../../shared/constants/enums/index.js";
+import { ValidationError } from "../../../../shared/errors/index.js";
 import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 import type { IReviewEvent } from "../../domain/entities/review-event.entity.js";
 import type { IStudentProfile } from "../../domain/entities/student-profile.entity.js";
@@ -31,6 +33,11 @@ const progressFields = {
 export class StudentProfileRepository implements IStudentProfileRepository {
   async create(data: CreateStudentProfileData, context?: ITransactionContext): Promise<IStudentProfile> {
     const session = getMongoSession(context, StudentProfileModel.db);
+    if (data.originatingDraftId !== undefined || data.courseSnapshot !== undefined || data.payment !== undefined) {
+      if (!context || !data.originatingDraftId || !data.courseSnapshot || data.payment?.status !== StudentPaymentStatus.PENDING ||
+        data.payment.confirmedByUserId !== null || data.payment.confirmedAt !== null) throw new ValidationError();
+      requireMongoTransactionSession(context, StudentProfileModel.db);
+    }
     const now = new Date();
     const document = new StudentProfileModel(StudentProfileMapper.toPersistence({
       ...data, id: new Types.ObjectId().toHexString(), createdAt: now, updatedAt: now,

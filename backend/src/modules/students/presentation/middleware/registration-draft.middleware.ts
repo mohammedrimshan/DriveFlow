@@ -1,7 +1,7 @@
 import type { Request, RequestHandler } from "express";
 
 import { authMiddleware } from "../../../../middleware/auth.middleware.js";
-import { CookieName, RegistrationDraftSessionScope } from "../../../../shared/constants/enums/index.js";
+import { CookieName, RegistrationDraftSessionScope, UserRole, VerificationStatus } from "../../../../shared/constants/enums/index.js";
 import { ForbiddenError, UnauthorizedError } from "../../../../shared/errors/index.js";
 import type { SelfRegistrationAccessService } from "../../application/services/self-registration-access.js";
 
@@ -45,7 +45,11 @@ export function allowRegistrationMasterData(
   const requireVerified = requireRegistrationDraft(access, RegistrationDraftSessionScope.CONTACT_VERIFIED_REGISTRATION);
   return (req, res, next) => {
     if (req.cookies?.[CookieName.ACCESS_TOKEN] !== undefined || req.cookies?.[CookieName.REGISTRATION_DRAFT] === undefined) {
-      return authMiddleware(req, res, next);
+      return authMiddleware(req, res, (error?: unknown) => {
+        if (error) return next(error);
+        if (req.auth?.role === UserRole.STUDENT && req.auth.verificationStatus === VerificationStatus.PENDING) return next(new ForbiddenError());
+        next();
+      });
     }
     return requireVerified(req, res, next);
   };

@@ -37,6 +37,10 @@ export class StudentProfileMapper {
 
   static toPersistence(entity: IStudentProfile): IStudentProfileModel & { _id: Types.ObjectId } {
     return {
+      ...(entity.originatingDraftId === undefined ? {} : { originatingDraftId: new Types.ObjectId(entity.originatingDraftId) }),
+      ...(entity.courseSnapshot === undefined ? {} : { courseSnapshot: { ...entity.courseSnapshot,
+        courseId: new Types.ObjectId(entity.courseSnapshot.courseId), vehicleClasses: entity.courseSnapshot.vehicleClasses.map((reference) => ({ ...reference, id: new Types.ObjectId(reference.id) })) } }),
+      ...(entity.payment === undefined ? {} : { payment: { ...entity.payment, confirmedByUserId: toNullableObjectId(entity.payment.confirmedByUserId) } }),
       _id: new Types.ObjectId(entity.id),
       userId: new Types.ObjectId(entity.userId),
       registrationSource: entity.registrationSource,

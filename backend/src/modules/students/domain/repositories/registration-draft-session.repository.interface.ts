@@ -8,6 +8,10 @@ export type CreateRegistrationDraftSessionData = Omit<
   "id" | "createdAt" | "updatedAt"
 >;
 
+export interface IMobileRegistrationSessionRepository extends Pick<IRegistrationDraftSessionRepository, "create" | "findActiveByCredentialHash" | "touchActive" | "revokeAllByDraftId"> {
+  elevateMobile(session: IRegistrationDraftSession, replacementHash: string, now: Date, context: ITransactionContext): Promise<IRegistrationDraftSession | null>;
+}
+
 export interface IRegistrationDraftSessionRepository
   extends IBaseRepository<IRegistrationDraftSession, CreateRegistrationDraftSessionData> {
   create(

@@ -1,12 +1,14 @@
 import { Types, type QueryFilter } from "mongoose";
 
-import { getMongoSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
+import { getMongoSession, requireMongoTransactionSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
 import { ErrorMessage, RegistrationDraftSessionScope } from "../../../../shared/constants/enums/index.js";
+import { ValidationError } from "../../../../shared/errors/index.js";
 import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 import type { IRegistrationDraftSession } from "../../domain/entities/registration-draft-session.entity.js";
 import type {
   CreateRegistrationDraftSessionData,
   IRegistrationDraftSessionRepository,
+  IMobileRegistrationSessionRepository,
 } from "../../domain/repositories/registration-draft-session.repository.interface.js";
 import { RegistrationDraftSessionMapper } from "../mappers/registration-draft-session.mapper.js";
 import {
@@ -19,11 +21,15 @@ type Rotation = Parameters<IRegistrationDraftSessionRepository["rotateAfterHando
 type ContactRotationCondition = Parameters<IRegistrationDraftSessionRepository["rotateAfterContactVerification"]>[0];
 type CredentialReplacement = Parameters<IRegistrationDraftSessionRepository["rotateAfterContactVerification"]>[1];
 
-export class RegistrationDraftSessionRepository implements IRegistrationDraftSessionRepository {
+export class RegistrationDraftSessionRepository implements IRegistrationDraftSessionRepository, IMobileRegistrationSessionRepository {
   async create(
     data: CreateRegistrationDraftSessionData, context?: ITransactionContext,
   ): Promise<IRegistrationDraftSession> {
     const session = getMongoSession(context, RegistrationDraftSessionModel.db);
+    if (data.scope === RegistrationDraftSessionScope.MOBILE_VERIFICATION || data.scope === RegistrationDraftSessionScope.MOBILE_VERIFIED_REGISTRATION) {
+      if (!context || data.scope !== RegistrationDraftSessionScope.MOBILE_VERIFICATION || data.revokedAt !== null || !/^[a-f0-9]{64}$/.test(data.credentialHash)) throw new ValidationError();
+      requireMongoTransactionSession(context, RegistrationDraftSessionModel.db);
+    }
     const now = new Date();
     const document = new RegistrationDraftSessionModel(RegistrationDraftSessionMapper.toPersistence({
       ...data, id: new Types.ObjectId().toHexString(), createdAt: now, updatedAt: now,
@@ -54,7 +60,7 @@ export class RegistrationDraftSessionRepository implements IRegistrationDraftSes
       expiresAt: { $gt: now },
       lastUsedAt: session.lastUsedAt,
     }, { $set: { lastUsedAt } }, { runValidators: true })
-      .session(getMongoSession(context, RegistrationDraftSessionModel.db)).exec();
+      .session(requireMongoTransactionSession(context, RegistrationDraftSessionModel.db)).exec();
     return result.matchedCount === 1;
   }
 
@@ -74,13 +80,18 @@ export class RegistrationDraftSessionRepository implements IRegistrationDraftSes
     );
   }
 
+  elevateMobile(session: IRegistrationDraftSession, replacementHash: string, now: Date, context: ITransactionContext): Promise<IRegistrationDraftSession | null> {
+    return this.rotate({ id: session.id, currentCredentialHash: session.credentialHash, now },
+      { credentialHash: replacementHash, expiresAt: session.expiresAt }, RegistrationDraftSessionScope.MOBILE_VERIFICATION,
+      RegistrationDraftSessionScope.MOBILE_VERIFIED_REGISTRATION, context, { draftId: new Types.ObjectId(session.draftId) });
+  }
+
   private async rotate(
     condition: RotationCondition, replacement: CredentialReplacement, currentScope: RegistrationDraftSessionScope,
     nextScope: RegistrationDraftSessionScope, context: ITransactionContext,
     filter: QueryFilter<IRegistrationDraftSessionModel> = {},
   ): Promise<IRegistrationDraftSession | null> {
-    const session = getMongoSession(context, RegistrationDraftSessionModel.db);
-    if (session === null) throw new Error(ErrorMessage.INVALID_REQUEST);
+    const session = requireMongoTransactionSession(context, RegistrationDraftSessionModel.db);
     if (replacement.expiresAt <= condition.now || replacement.credentialHash === condition.currentCredentialHash) {
       return null;
     }
@@ -116,7 +127,7 @@ export class RegistrationDraftSessionRepository implements IRegistrationDraftSes
       { draftId: new Types.ObjectId(draftId), revokedAt: null },
       { $set: { revokedAt } },
       { runValidators: true },
-    ).session(getMongoSession(context, RegistrationDraftSessionModel.db)).exec();
+    ).session(requireMongoTransactionSession(context, RegistrationDraftSessionModel.db)).exec();
   }
 
   private async find(

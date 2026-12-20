@@ -1,7 +1,13 @@
 import type { DependencyContainer } from "tsyringe";
 
 import { parseTurnstileEnvironment } from "../../config/turnstile.config.js";
-import type { IUserRepository } from "../../modules/auth/domain/repositories/user.repository.interface.js";
+import type { IUserRepository, IMobileStudentUserRepository } from "../../modules/auth/domain/repositories/user.repository.interface.js";
+import type { IRegistrationCourseRepository } from "../../modules/courses/domain/repositories/course-package.repository.interface.js";
+import type { CoursePackageSnapshotService } from "../../modules/courses/application/services/course-package-snapshot.service.js";
+import type { IVehicleClassReferenceRepository } from "../../modules/master-data/domain/repositories/vehicle-class-reference.repository.interface.js";
+import type { IRevisedOtpChallengeRepository } from "../../modules/otp/domain/repositories/otp-challenge.repository.interface.js";
+import type { IOtpSecurityService } from "../../modules/otp/domain/services/otp-security.service.interface.js";
+import { MobileRegistrationService } from "../../modules/students/application/services/mobile-registration.service.js";
 import type { IPasswordService } from "../../modules/auth/domain/services/password.service.interface.js";
 import type { ILocationRepository } from "../../modules/master-data/domain/repositories/location.repository.interface.js";
 import type { IMasterDataRepository } from "../../modules/master-data/domain/repositories/master-data.repository.interface.js";
@@ -29,7 +35,7 @@ function normalizeRegion(value: string): string {
   return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-export function registerStudentRegistrationDependencies(container: DependencyContainer, settings: NodeJS.ProcessEnv): void {
+export function registerStudentRegistrationDependencies(container: DependencyContainer, settings: NodeJS.ProcessEnv, mobile = false): void {
   const captcha = new TurnstileVerificationService(parseTurnstileEnvironment(settings));
   // Validate configuration and reuse the complete OTP graph when already registered.
   registerOtpDependencies(container, settings);
@@ -55,8 +61,19 @@ export function registerStudentRegistrationDependencies(container: DependencyCon
   container.registerInstance(tokens.PROFILE_REPOSITORY, profiles);
   container.registerInstance(tokens.CREDENTIALS, credentials);
   container.registerInstance(tokens.CAPTCHA, captcha);
-  container.registerInstance(tokens.ACCESS, access);
   container.registerInstance(tokens.VALIDATION, validation);
+  if (mobile) {
+    container.registerInstance(tokens.MOBILE_REGISTRATION, new MobileRegistrationService({ drafts, sessions, profiles, credentials, transactions, captcha, validation,
+      users: container.resolve<IMobileStudentUserRepository>(DI_TOKENS.AUTH.USER_REPOSITORY), passwords: container.resolve<IPasswordService>(DI_TOKENS.AUTH.PASSWORD_SERVICE),
+      courses: container.resolve<IRegistrationCourseRepository>(DI_TOKENS.COURSES.REPOSITORY), snapshots: container.resolve<CoursePackageSnapshotService>(DI_TOKENS.COURSES.SNAPSHOT),
+      references: container.resolve<IVehicleClassReferenceRepository>(DI_TOKENS.MASTER_DATA.VEHICLE_CLASS_REFERENCE_REPOSITORY),
+      generate: container.resolve<GenerateOtpUseCase>(otp.GENERATE), resend: container.resolve<ResendOtpUseCase>(otp.RESEND), verify: container.resolve<VerifyOtpUseCase>(otp.VERIFY),
+      proofs: container.resolve<OtpProofConsumptionService>(otp.PROOFS), challenges: container.resolve<IRevisedOtpChallengeRepository>(otp.CHALLENGE_REPOSITORY),
+      otpSecurity: container.resolve<IOtpSecurityService>(otp.SECURITY),
+    }));
+    return;
+  }
+  container.registerInstance(tokens.ACCESS, access);
   container.registerInstance(tokens.CREATE, new CreateSelfRegistrationDraftUseCase(drafts, sessions, credentials, transactions));
   container.registerInstance(tokens.GET, new GetSelfRegistrationDraftUseCase(access));
   container.registerInstance(tokens.CONTACT_OTP, new SelfRegistrationOtpUseCase(

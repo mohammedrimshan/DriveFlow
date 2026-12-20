@@ -346,6 +346,14 @@ export async function inspectStudentsMigration(db: mongo.Db, confirmedDatabase: 
 
   const catalog = await db.listCollections({}, { nameOnly: false }).toArray();
   const collections = new Set(catalog.map(({ name }) => name));
+  // A6-04: the historical migration must never reinterpret revised registration or OTP data.
+  const revisedRecords = await Promise.all([
+    { name: "otp_challenges", filter: { $or: [{ policyVersion: { $exists: true } }, { bindingVersion: { $exists: true } }] } },
+    { name: "student_registration_drafts", filter: { $or: [{ policyVersion: { $exists: true } }, { verifiedMobile: { $exists: true } }, { selectedCourse: { $exists: true } }] } },
+    { name: "registration_draft_sessions", filter: { scope: { $in: ["MOBILE_VERIFICATION", "MOBILE_VERIFIED_REGISTRATION"] } } },
+    { name: "student_profiles", filter: { originatingDraftId: { $exists: true } } },
+  ].map(({ name, filter }) => collections.has(name) ? countPipeline(db.collection(name), [{ $match: filter }]) : 0));
+  const mixedVersionRecords = revisedRecords.reduce((total, count) => total + count, 0);
   const existingRequired = [usersCollection, sessionsCollection, "master_data", "locations"];
   if (!existingRequired.every((name) => collections.has(name))) {
     throw new Error("Migration requires the existing Auth and Master Data collections.");
@@ -398,6 +406,7 @@ export async function inspectStudentsMigration(db: mongo.Db, confirmedDatabase: 
     incompatibleLiveOtpChallenges,
   };
   const blocking = {
+    mixedVersionRecords,
     incompatibleUsers: userCounts.incompatibleUsers,
     nonCanonicalEmails: userCounts.nonCanonicalEmails,
     nonCanonicalVerifiedStudentPhones: userCounts.nonCanonicalVerifiedStudentPhones,

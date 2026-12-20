@@ -11,6 +11,10 @@ export type CreateUserData = Omit<
     "id" | "email" | "securityVersion" | "createdAt" | "updatedAt"
 > & { email: string };
 
+export interface IMobileStudentUserRepository extends Pick<IUserRepository, "findByVerifiedStudentPhone"> {
+    createVerifiedMobileStudent(data: { phone: string; passwordHash: string }, context: ITransactionContext): Promise<IUser>;
+}
+
 export interface IUserRepository
     extends IBaseRepository<IUser, CreateUserData> {
 
