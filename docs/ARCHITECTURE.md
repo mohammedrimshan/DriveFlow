@@ -89,6 +89,10 @@ Development plaintext display requires `NODE_ENV=development`, `SMS_PROVIDER=moc
 
 The Phase 7.3A.6 audit corrections enforce mandatory active, owned transactions at the rate-limit boundary (A6-01), validate newly persisted legacy digests while preserving historical reads (A6-02), and isolate development terminal output error handling (A6-03). Automated coverage and normal Windows terminal smoke testing verified the corrections. Actual broken stdout was not reproduced during the smoke test. A6-04 remains a mandatory controlled-migration prerequisite. [Verification and outstanding work](PROJECT_STATUS.md#phase-73a-otp-infrastructure-completion)
 
+### Phase 7.3B 2Factor provider clarification
+
+According to the developer-supplied confirmation from 2Factor support, the provider supports application-generated six-digit OTPs, including leading zeroes, and Indian mobile numbers with or without the `91` prefix. Provider request idempotency and automatic retries are unsupported. The exact API contract and availability of header-authenticated custom OTP delivery remain unconfirmed. The existing application-owned OTP and uncertain-delivery safeguards remain required. Commercial and DLT prerequisites are still under clarification. Production integration remains deferred, development continues using Mock SMS, and no payment, recharge or live SMS operation is authorized. [Provider clarification and outstanding decisions](PROJECT_STATUS.md#phase-73b-2factor-provider-clarification)
+
 ## Implemented frontend
 
 The frontend uses React, strict TypeScript, Vite, pnpm, Tailwind CSS v4, and shadcn/ui with Radix. It follows a feature-based structure, with kebab-case filenames and PascalCase component names. The app layer composes routes, feature folders own page behavior, and shared folders contain reusable components, animations, and constants. [Frontend setup and layout](../frontend/README.md)
@@ -206,6 +210,103 @@ An in-memory bundle review with dotenv loading disabled and no output files writ
 
 Git Milestone 4 merged through PR #6 at commit `2e913a252b40d333ab6a246d9f88095ee9195ec4`. Developer-confirmed post-merge verification was completed on December 19, 2026. Results were 126/126 backend unit tests, 42/42 backend integration tests and 120/120 frontend regression tests, totaling 288/288. All backend TypeScript checks and production build and frontend TypeScript, ESLint and production build passed. The development server ran on port 5000 after resolving a `NODE_ENV` startup issue through PowerShell configuration without source changes. The developer confirmed `GET /api/v1/health` returned HTTP 200 with `success=true`, `server=UP`, and `database=CONNECTED`. Git verification recorded a clean working tree, passing whitespace check and synchronized `develop` with 0 commits ahead or behind its remote. These results describe the baseline before the documentation update. See the [post-merge verification record](PROJECT_STATUS.md#git-milestone-4--post-merge-verification) for details.
 
-The latest verified entry bundle is 483.62 kB (161.42 kB gzipped). The separate bundle optimization task remains deferred. Phase 7.3A is complete and approved, with Git Milestone 5 in progress. Phase 7.3B is the next planned implementation phase. The revised student registration backend and frontend remain pending. Production registration must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy registration compatibility decision and remaining rollout security checks are resolved. Existing authentication, registration and production deployment limitations still apply. [Current roadmap](PROJECT_STATUS.md#revised-phase-7-roadmap)
+The latest developer-confirmed entry bundle is 731.15 kB (235.73 kB gzipped), compared with the previous 483.62 kB (161.42 kB gzipped) baseline. The increase remains unexplained and requires investigation before release. The preferred entry target remains 450 kB and the configured warning threshold remains 500 kB. Phase 7.3A and Phase 7.4 are complete and approved. Phase 7.3B production SMS delivery remains deferred. The revised student registration backend and frontend remain pending. Production registration must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy registration compatibility decision and remaining rollout security checks are resolved. Existing authentication, registration and production deployment limitations still apply. [Current roadmap](PROJECT_STATUS.md#revised-phase-7-roadmap)
 
 Future business modules and production deployment are tracked in [project status](PROJECT_STATUS.md). Their deployment topology remains to be defined.
+
+## Phase 7.4 Course package backend
+
+The Courses module uses Clean Architecture. Domain policies and repository interfaces govern canonical identifiers, integer paise amounts and optimistic business versions. Application use cases coordinate the Course repository and the narrow Master Data vehicle-class reference repository through the existing transaction manager. Infrastructure uses Mongoose, and Express presentation validates requests, authorizes normal Auth sessions and maps explicit response DTOs. Courses has no Student persistence dependency. The shared Master Data repository instance is exposed under both repository contracts through DI.
+
+### Business policies
+
+- Only verified, active Super Admin accounts can manage packages. Codes are globally unique across active and inactive packages, uppercase, immutable, 1–50 characters and limited to letters A–Z, digits, underscores and hyphens. Identical configurations with different codes are allowed.
+- Names are required and limited to 150 characters. Descriptions are optional, nullable and limited to 500 characters. A package has 1–20 distinct vehicle class ObjectIds and explicit theory inclusion.
+- Amounts are integer paise in INR, from 100 through 10,000,000 inclusive. There are no zero-price packages, discounts, negotiated prices or student-specific overrides.
+- Creation is inactive with version 1 and submission fence 0. Updates and lifecycle transitions require an expected version. Nonempty same-value updates increment version. Repeated activation or deactivation returns a conflict. Deletion is prohibited. Creator and modifier identities come from authenticated context.
+- All required vehicle classes must be active for creation, reference replacement and activation. Inactive references make packages effectively unavailable; reactivation restores eligibility only when the package and all references are active. Listing remains informational. Historical snapshots must preserve the price and metadata captured at submission.
+- Administrative page and limit default to 1 and 10, with maximum limit 100 and offset 10,000. Search is trimmed and limited to 150 characters. Filtering precedes pagination; ordering is by name and ID.
+
+### Administrative API
+
+All routes use the existing `/api/v1` prefix (configurable), cookie authentication, normal session ownership and security-version validation, role and verification middleware, active-account checks, origin-based CSRF protection for mutations, general rate limits and strict Zod validation. Administrative responses use `Cache-Control: no-store`. Errors and success bodies use existing API envelopes. The router exposes only the following operations.
+
+| Method | Route suffix | Status | Request |
+| --- | --- | --- | --- |
+| POST | `/courses/admin/packages` | 201 | Code, name, optional nullable description, vehicleClassIds, includesTheory, amountMinor |
+| GET | `/courses/admin/packages` | 200 | Optional page, limit, isActive (`true` or `false`), search |
+| GET | `/courses/admin/packages/:id` | 200 | ObjectId |
+| PATCH | `/courses/admin/packages/:id` | 200 | expectedVersion and at least one editable field |
+| POST | `/courses/admin/packages/:id/activate` | 200 | expectedVersion |
+| POST | `/courses/admin/packages/:id/deactivate` | 200 | expectedVersion |
+
+Illustrative creation request (the reference ID must come from active Master Data):
+
+```json
+{
+  "code": "EXAMPLE_LMV",
+  "name": "Example course",
+  "description": null,
+  "vehicleClassIds": ["111111111111111111111111"],
+  "includesTheory": true,
+  "amountMinor": 1200000
+}
+```
+
+Illustrative creation response (synthetic identifiers and timestamps):
+
+```json
+{
+  "success": true,
+  "statusCode": 201,
+  "message": "Course created successfully",
+  "data": {
+    "id": "222222222222222222222222",
+    "code": "EXAMPLE_LMV",
+    "name": "Example course",
+    "description": null,
+    "vehicleClassIds": ["111111111111111111111111"],
+    "includesTheory": true,
+    "amountMinor": 1200000,
+    "currency": "INR",
+    "version": 1,
+    "isActive": false,
+    "createdByUserId": "333333333333333333333333",
+    "updatedByUserId": "333333333333333333333333",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  }
+}
+```
+
+For example, `{"expectedVersion":1,"amountMinor":1300000}` updates the price. A lifecycle request uses `{"expectedVersion":2}`. List data contains `items`, `page`, `limit`, `total` and `totalPages`. Internal fences never appear in the administrative DTO. Missing packages return `COURSE_PACKAGE_NOT_FOUND` (404); stale versions and repeated state transitions return `COURSE_PACKAGE_VERSION_CONFLICT` (409); unavailable references return `COURSE_PACKAGE_UNAVAILABLE` (409). Duplicate canonical codes return `DUPLICATE_RESOURCE` (409). Unexpected failures use sanitized error responses.
+
+### Price privacy and authoritative snapshots
+
+The internal selectable use case obtains active vehicle-class IDs from Master Data and queries a price-free database projection. Its explicit mapper permits only ID, code, name, description, vehicleClassIds, includesTheory and version. Pricing, currency, payment details, historical snapshots, internal counters and audit fields are excluded. Course names and descriptions intended for students must contain no pricing information. A content-policy or separate display-field decision remains required before mounting student-facing routes; semantic price privacy cannot be assured by regular expressions. `GET /courses/selectable` and DELETE are absent.
+
+The snapshot application service receives the original selected Course ID and version and the caller-owned transaction context. It conditionally increments the Course submission fence, fences active authoritative Master Data references in sorted ID order and constructs a snapshot with authoritative pricing, version, code, name, ordered vehicle metadata, theory inclusion and server timestamp. Both fences preserve administrative timestamps. Callers must keep the selected version fixed across transaction retries, propagate failures out of callbacks and persist the Student record in the same transaction when Phase 7.5 is implemented. Snapshot dates are defensively copied; persisted immutability remains future work. No independent transaction or Student write is performed by this service.
+
+### Feature flag and persistence deployment
+
+`COURSE_PACKAGES_ENABLED` accepts only `true` or `false` and defaults to `false`. Disabled startup does not expose Course routes or require Course persistence. Course model `autoCreate` and `autoIndex` remain false. Enabled server startup checks the collection, exact required indexes and supported writable MongoDB replica set before accepting HTTP requests. Startup does not provision or repair indexes.
+
+Collection `course_packages` stores canonical code, name, description, vehicle class IDs, theory inclusion, integer amount, INR currency, business version, submission fence, active status and creator/modifier timestamps and IDs. Required indexes are:
+
+| Name | Keys | Constraint |
+| --- | --- | --- |
+| `uq_course_packages_code` | `{code:1}` | Global unique |
+| `idx_course_packages_name` | `{name:1,_id:1}` | Standard |
+| `idx_course_packages_active_name` | `{isActive:1,name:1,_id:1}` | Standard |
+
+The versioned `courses-v1` tool uses explicit database confirmation and replica-set validation, read-only dry-run and verify, and controlled idempotent apply. It checks canonical code compatibility, duplicate codes and conflicting index definitions before creating missing items. It preserves unrelated indexes and data, and does not seed packages. Supply the confirmed database URI through the process environment without printing it. From `backend`, the supported command forms are:
+
+```powershell
+pnpm exec tsx scripts/migrate-courses-v1.ts --mode dry-run --database <database> --confirm-database <database> --replica-set <replica-set>
+pnpm exec tsx scripts/migrate-courses-v1.ts --mode apply --database <database> --confirm-database <database> --replica-set <replica-set> --maintenance-authorized yes --restore-verified yes --backup-file <backup-path> --backup-sha256 <sha256>
+pnpm exec tsx scripts/migrate-courses-v1.ts --mode verify --database <database> --confirm-database <database> --replica-set <replica-set>
+```
+
+Replace placeholders with separately authorized values. Apply requires a verified nonempty backup with matching SHA-256, documented maintenance authorization and verified restoration. No migration has been executed during Phase 7.4 implementation. A6-04 remains mandatory before revised OTP rollout. The Course migration does not execute or resolve the historical Students migration.
+
+Phase 7.4 implementation and automated verification are complete and developer-approved. All 32 manual verification steps passed, including 560 backend unit tests, 251 backend integration tests and 120 frontend regression tests, totaling 931 passing tests. All four TypeScript checks, backend and frontend builds, frontend ESLint, complete whitespace inspection and preservation of the previous 20 file hashes passed. Course migration tooling has been tested. Actual application-database migration and deployment remain subject to separate authorization. The student-facing endpoint and immutable Student snapshot persistence remain Phase 7.5 responsibilities. Production deployment, the student-facing endpoint, actual Student snapshot persistence, admission/payment confirmation and the Course management frontend remain pending. `COURSE_PACKAGES_ENABLED` must remain false until the collection and indexes have been provisioned and verified. Production readiness has not been approved.

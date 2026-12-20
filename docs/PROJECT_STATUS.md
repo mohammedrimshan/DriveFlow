@@ -190,7 +190,7 @@ Git Milestone 4 and frontend Phase 6 are complete. PR #6 merged into `develop` a
 | Git whitespace check | Passed |
 | Local/remote `develop` divergence | 0 ahead, 0 behind |
 
-The development startup issue involving `NODE_ENV` was resolved through PowerShell environment configuration without source-code changes. The regression, runtime, health and Git results describe the developer-confirmed post-merge baseline. This documentation update introduces documentation-only working-tree changes for manual review. The latest verified entry bundle is 483.62 kB (161.42 kB gzipped). Bundle optimization remains deferred, with the preferred 450 kB target and 500 kB warning threshold unchanged.
+The development startup issue involving `NODE_ENV` was resolved through PowerShell environment configuration without source-code changes. The regression, runtime, health and Git results describe the developer-confirmed post-merge baseline. This documentation update introduces documentation-only working-tree changes for manual review. At that post-merge baseline, the verified entry bundle was 483.62 kB (161.42 kB gzipped). Bundle optimization remains deferred, with the preferred 450 kB target and 500 kB warning threshold unchanged.
 
 The post-merge baseline preceded revised Phase 7 development. The production registration feature must remain disabled until production SMS delivery, shared CAPTCHA replay protection, the legacy email-only registration compatibility decision and remaining rollout security checks are resolved.
 
@@ -226,12 +226,12 @@ Actual broken stdout was not reproduced in the manual smoke test. The revised sc
 
 ### Revised Phase 7 roadmap
 
-All phases below remain pending and require sequential approval.
+The roadmap retains sequential phase approval. Phase 7.4 implementation and final verification are complete and approved. Git Milestone 6 is pending.
 
 | Phase | Scope |
 | --- | --- |
-| 7.3B | Production 2Factor SMS adapter |
-| 7.4 | Course package backend |
+| 7.3B | Production 2Factor SMS adapter deferred; provider and DLT clarification pending |
+| 7.4 | Course package backend completed and approved; Git Milestone 6 pending |
 | 7.5 | Mobile-first student registration backend |
 | 7.6 | Admission and payment approval backend |
 | 7.7 | Student registration frontend |
@@ -243,6 +243,22 @@ All phases below remain pending and require sequential approval.
 | 7.12 | Complete regression |
 | 7.13 | Live SMS verification |
 | 7.14 | Documentation and final Git milestone |
+
+### Phase 7.3B 2Factor provider clarification
+
+The developer supplied the latest official confirmation from 2Factor support. Application-generated OTPs are supported, including six-digit OTPs beginning with zero. Indian mobile numbers may be supplied with or without the `91` prefix. Provider request idempotency and automatic retries are unsupported. The exact API contract and support for header-authenticated custom OTP delivery remain unconfirmed.
+
+Support quoted INR 5,900 for Vodafone DLT registration. Clarification has been requested on whether DLT registration is mandatory, availability and use of standard templates, renewal charges and minimum recharge requirements. This is a support quotation pending clarification. Production integration remains deferred. Development continues using Mock SMS. No payment, recharge or live SMS operation is authorized. [OTP provider architecture](ARCHITECTURE.md#phase-73b-2factor-provider-clarification)
+
+### Phase 7.4 Course package backend
+
+The developer independently verified Phase 7.4.2 domain policies and Phases 7.4.3A–C persistence, reference fencing and concurrency. The approved baseline is 489 backend unit tests and 228 integration tests (717 total, 27 test files), all passing, together with three TypeScript checks, the backend build and whitespace verification. The historical frontend baseline remains 120 passing tests.
+
+Phases 7.4.4–7.4.7 are implemented, manually verified and developer-approved. Seven Course application operations, the authoritative snapshot service, six Super Admin endpoints, explicit price-free selectable DTOs, shared DI registration, a disabled-by-default feature flag, read-only startup prerequisites and `courses-v1` migration tooling are present. See [Course architecture and contracts](ARCHITECTURE.md#phase-74-course-package-backend).
+
+Developer-confirmed Phase 7.4 final verification passed all 32 manual steps. Backend unit tests passed 560/560, backend integration tests passed 251/251 and frontend regression tests passed 120/120, for a combined result of 931/931. All four TypeScript checks, backend and frontend builds, frontend ESLint, complete whitespace inspection and SHA-256 preservation of the previous 20 files passed. Course migration execution and deployment require separate approval. `COURSE_PACKAGES_ENABLED` must remain false until the collection and indexes have been provisioned and verified. The student-selectable HTTP endpoint and immutable historical snapshot persistence remain Phase 7.5 work. Student price privacy requires a separate decision on display-text content before the selectable endpoint is exposed. A6-04 and production OTP, CAPTCHA and registration rollout prerequisites remain outstanding. Production readiness has not been approved.
+
+The latest frontend entry bundle measures 731.15 kB (235.73 kB gzipped), compared with the previous 483.62 kB (161.42 kB gzipped). The cause of the increase remains unverified. Investigation and performance verification are required before release.
 
 ### Revised OTP rollout prerequisites
 
