@@ -40,8 +40,11 @@ const verified = RegistrationDraftSessionScope.MOBILE_VERIFIED_REGISTRATION;
 const labels = new Map([["LMV", "Light Motor Vehicle"], ["MCWG", "Motorcycle With Gear"],
   ["MCWOG", "Motorcycle Without Gear"], ["TRANS", "Heavy / Transport Vehicle"]]);
 
+import { checkTrainingReferences } from "../../../courses/domain/services/course-financial-terms.js";
+
 interface MobileAccess { draft: IStudentRegistrationDraft; session: IRegistrationDraftSession; phone: string }
 interface Dependencies {
+  admission?: import("./admission-registration.interface.js").IAdmissionRegistration;
   drafts: IMobileRegistrationDraftRepository;
   sessions: IMobileRegistrationSessionRepository;
   profiles: Pick<IStudentProfileRepository, "create">;
@@ -237,7 +240,7 @@ export class MobileRegistrationService {
       const label = labels.get(ref.code);
       if (label !== undefined) controlled.set(ref.id, label);
     }
-    const result = await this.deps.courses.listRegistrationChoices([...controlled.keys()], validateCoursePagination(page, limit));
+    const result = await this.deps.courses.listRegistrationChoices([...controlled.keys()], validateCoursePagination(page, limit), new Map(refs.map((ref) => [ref.id, ref.code])));
     return { items: result.items.map((course) => ({ id: course.id, version: course.version, includesTheory: course.includesTheory,
       vehicleClasses: course.vehicleClassIds.map((id) => {
         const label = controlled.get(id);
@@ -254,12 +257,13 @@ export class MobileRegistrationService {
       currentRevision(access.draft, revision);
       await this.lock(access, context);
       const course = await this.deps.courses.findById(selected.id, context);
-      if (!course || !course.isActive) throw courseUnavailable();
+      if (!course || !course.isActive || Boolean(course.financialTerms) !== Boolean(this.deps.admission)) throw courseUnavailable();
       if (course.version !== selected.version) throw courseConflict();
       // Authoritative references participate in the same transaction, as at submission.
       try {
         const references = await this.deps.references.fenceActiveVehicleClasses(course.vehicleClassIds, context);
         if (references.some((reference) => !labels.has(reference.code))) throw courseUnavailable();
+        if (course.financialTerms) checkTrainingReferences(course.financialTerms, references.map((reference) => reference.code));
       }
       catch (error) { if (error instanceof ValidationError) throw courseUnavailable(); throw error; }
       const draft = await this.mutate(access, { action: "select", course: selected }, context);
@@ -283,17 +287,19 @@ export class MobileRegistrationService {
         if (!personalDetails || !presentAddress || !permanentAddress || !selectedCourse) throw new ValidationError(ErrorMessage.PROFILE_INCOMPLETE);
         await this.invalidate(current, credential, clientIp, context);
         const snapshot = await this.deps.snapshots.capture(selectedCourse.id, selectedCourse.version, context);
+        if (Boolean(snapshot.financialTerms) !== Boolean(this.deps.admission)) throw courseUnavailable();
         if (snapshot.vehicleClasses.some((reference) => !labels.has(reference.code))) throw courseUnavailable();
         const details = await this.deps.validation.revalidate({ personalDetails, presentAddress, permanentAddress,
           selectedVehicleClassIds: snapshot.vehicleClasses.map((ref) => ref.id) }, context);
         if (await this.deps.users.findByVerifiedStudentPhone(current.phone, context)) throw registrationConflict();
         const user = await this.deps.users.createVerifiedMobileStudent({ phone: current.phone, passwordHash }, context);
-        await this.deps.profiles.create({ ...details, userId: user.id, originatingDraftId: current.draft.id, courseSnapshot: snapshot,
-          payment: { status: StudentPaymentStatus.PENDING, confirmedByUserId: null, confirmedAt: null },
+        const profile = await this.deps.profiles.create({ ...details, userId: user.id, originatingDraftId: current.draft.id, courseSnapshot: snapshot,
+          payment: { status: this.deps.admission ? StudentPaymentStatus.UNPAID : StudentPaymentStatus.PENDING, confirmedByUserId: null, confirmedAt: null },
           registrationSource: RegistrationSource.SELF, registeredBy: null, revision: 1,
           registrationProgress: { personalDetailsCompleted: true, addressDetailsCompleted: true, vehicleClassesCompleted: true },
           reviewInformation: { submittedAt: new Date(), assignedReviewerId: null, reviewStartedAt: null, reviewedByUserId: null,
             reviewedAt: null, reviewedRevision: null, rejectionReason: null, history: [] } }, context);
+        if (this.deps.admission) await this.deps.admission.initialize(profile.id, user.id, snapshot, context);
         const now = new Date();
         await this.mutate(current, { action: "finalize", userId: user.id, purgeAt: new Date(now.getTime() + REGISTRATION_DRAFT_CONFIG.ACTIVATED_METADATA_RETENTION_MS) }, context);
         await this.deps.sessions.revokeAllByDraftId(current.draft.id, now, context);

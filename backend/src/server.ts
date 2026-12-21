@@ -3,6 +3,7 @@ import "reflect-metadata";
 import { createServer } from "node:http";
 import mongoose from "mongoose";
 import { assertCoursePersistenceReady } from "./infrastructure/database/migrations/courses-migration-indexes.js";
+import { assertAdmissionPersistenceReady } from "./infrastructure/database/migrations/admissions-migration-indexes.js";
 import { assertMobileRegistrationReady } from "./infrastructure/database/migrations/students-v2-migration.js";
 import { createApp } from "./app.js";
 
@@ -139,6 +140,7 @@ const startServer = async (): Promise<void> => {
     await connectDatabase();
     await assertCoursePersistenceReady(env.COURSE_PACKAGES_ENABLED, mongoose.connection.db);
     await assertMobileRegistrationReady(env.STUDENT_MOBILE_REGISTRATION_ENABLED, mongoose.connection.db);
+    await assertAdmissionPersistenceReady(env.ADMISSION_PAYMENTS_ENABLED, mongoose.connection.db);
     server.on("request", createApp());
 
     if (isShuttingDown) {

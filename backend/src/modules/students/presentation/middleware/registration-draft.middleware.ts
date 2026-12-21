@@ -39,6 +39,8 @@ export function requireRegistrationDraft(
 }
 
 // Supply this handler only to the registration dropdown and postal GET routes.
+import { env } from "../../../../config/env.config.js";
+
 export function allowRegistrationMasterData(
   access: Pick<SelfRegistrationAccessService, "load">,
 ): RequestHandler {
@@ -47,7 +49,7 @@ export function allowRegistrationMasterData(
     if (req.cookies?.[CookieName.ACCESS_TOKEN] !== undefined || req.cookies?.[CookieName.REGISTRATION_DRAFT] === undefined) {
       return authMiddleware(req, res, (error?: unknown) => {
         if (error) return next(error);
-        if (req.auth?.role === UserRole.STUDENT && req.auth.verificationStatus === VerificationStatus.PENDING) return next(new ForbiddenError());
+        if (req.auth?.role === UserRole.STUDENT && (req.auth.verificationStatus === VerificationStatus.PENDING || (env.ADMISSION_PAYMENTS_ENABLED && req.auth.verificationStatus !== VerificationStatus.APPROVED))) return next(new ForbiddenError());
         next();
       });
     }

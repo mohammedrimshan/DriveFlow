@@ -25,6 +25,7 @@ export class CoursePackageMapper {
       code: validated.code, name: validated.name, description: validated.description,
       vehicleClassIds: validated.vehicleClassIds.map((id) => new Types.ObjectId(id)),
       includesTheory: validated.includesTheory, amountMinor: validated.amountMinor, currency: validated.currency,
+      ...(validated.financialTerms === undefined ? {} : { financialTerms: validated.financialTerms }),
       version: validated.version, submissionFence: validated.submissionFence, isActive: validated.isActive,
       createdByUserId: new Types.ObjectId(validated.createdByUserId), updatedByUserId: new Types.ObjectId(validated.updatedByUserId),
       createdAt: validated.createdAt, updatedAt: validated.updatedAt,
@@ -34,6 +35,7 @@ export class CoursePackageMapper {
   static toEntity(record: CoursePackagePersistence): ICoursePackage {
     return validateCoursePackage({
       ...CoursePackageMapper.toSelectable(record),
+      ...(record.financialTerms === undefined ? {} : { financialTerms: record.financialTerms }),
       amountMinor: record.amountMinor, currency: record.currency, submissionFence: record.submissionFence,
       isActive: record.isActive, createdByUserId: toId(record.createdByUserId), updatedByUserId: toId(record.updatedByUserId),
       createdAt: record.createdAt, updatedAt: record.updatedAt,

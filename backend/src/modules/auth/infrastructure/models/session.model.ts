@@ -12,6 +12,7 @@ export interface ISessionModel {
 
   refreshTokenHash: string;
   securityVersion: number;
+  admissionAuthorizationFence?: number;
 
   expiresAt: Date;
   revokedAt: Date | null;
@@ -22,6 +23,7 @@ export interface ISessionModel {
 
 const sessionSchema = new Schema<ISessionModel>(
   {
+    admissionAuthorizationFence: { type: Number, default: undefined },
     _id: {
       type: String,
       required: true,

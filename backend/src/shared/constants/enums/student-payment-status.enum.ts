@@ -1,3 +1,8 @@
 export enum StudentPaymentStatus {
   PENDING = "PENDING",
+  CONFIRMED = "CONFIRMED",
+  UNKNOWN = "UNKNOWN",
+  UNPAID = "UNPAID",
+  PARTIALLY_PAID = "PARTIALLY_PAID",
+  PAID = "PAID",
 }

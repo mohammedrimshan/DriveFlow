@@ -12,7 +12,7 @@ import { OtpChallengeModel } from "../../../src/modules/otp/infrastructure/model
 const target = ["--database", "driveflow_test", "--confirm-database", "driveflow_test", "--replica-set", "rs0"];
 const options = parseStudentsV2Arguments(["--mode", "dry-run", ...target]);
 
-function fixture(invalidVersion = false) {
+function fixture(invalidVersion = false, revisedFinancial = false) {
   const indexes = new Map<string, mongo.IndexDescriptionInfo[]>(["users", "sessions", "master_data", "locations", ...STUDENTS_COLLECTIONS].map((name) => [name, []]));
   for (const index of planStudentsIndexes(new Map()).create) {
     indexes.get(index.collection)!.push({ name: index.name!, key: index.key, unique: index.unique,
@@ -30,7 +30,7 @@ function fixture(invalidVersion = false) {
     collection: (name: string) => ({
       listIndexes: () => ({ toArray: async () => indexes.get(name) }),
       aggregate: () => ({ hasNext: async () => false }),
-      countDocuments: async (filter: mongo.Document) => filter.$expr ? (invalidVersion && name === "otp_challenges" && JSON.stringify(filter).includes("bindingVersion") ? 1 : 0) : counts[name] ?? 0,
+      countDocuments: async (filter: mongo.Document) => filter["courseSnapshot.financialTerms"] ? (revisedFinancial ? 1 : 0) : filter.$expr ? (invalidVersion && name === "otp_challenges" && JSON.stringify(filter).includes("bindingVersion") ? 1 : 0) : counts[name] ?? 0,
       createIndex: async (key: mongo.IndexDescriptionInfo["key"], options: mongo.CreateIndexesOptions) => {
         writes.push("index:" + options.name); indexes.get(name)!.push({ key, name: options.name!, unique: options.unique,
           partialFilterExpression: options.partialFilterExpression }); return options.name;
@@ -85,6 +85,9 @@ describe("students-v2 migration planning", () => {
       await writeFile(file, "synthetic backup");
       const hash = createHash("sha256").update("synthetic backup").digest("hex");
       const apply = parseStudentsV2Arguments(["--mode", "apply", ...target, "--maintenance-authorized", "yes", "--restore-verified", "yes", "--backup-file", file, "--backup-sha256", hash]);
+      const revised = fixture(false, true);
+      await expect(runStudentsV2Migration(revised.db, apply)).rejects.toThrow();
+      expect(revised.writes).toEqual([]);
       const f = fixture();
       await expect(runStudentsV2Migration(f.db, { ...options, mode: "apply" })).rejects.toThrow();
       expect(f.writes).toEqual([]);

@@ -1,3 +1,4 @@
+import { rejectRevisedAdmissionsForLegacyApply } from "./admissions-compatibility.js";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -86,6 +87,7 @@ export async function runCoursesMigration(db: mongo.Db, options: CoursesMigratio
     if (options.mode !== "apply" || before.blockers.length) {
       return { mode: options.mode, ...before, changes };
     }
+    await rejectRevisedAdmissionsForLegacyApply(db);
     if (!before.plan.exists) {
       stage = "create-collection";
       await db.createCollection(COURSE_COLLECTION);

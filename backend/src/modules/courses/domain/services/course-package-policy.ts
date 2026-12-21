@@ -9,7 +9,9 @@ import type {
   UpdateCoursePackageInput,
 } from "../entities/course-package.entity.js";
 
-const editableFields = ["name", "description", "vehicleClassIds", "includesTheory", "amountMinor"] as const;
+import { parseFinancialTerms, validateFinancialTerms } from "./course-financial-terms.js";
+
+const editableFields = ["name", "description", "vehicleClassIds", "includesTheory", "amountMinor", "financialTerms"] as const;
 
 function validateInputFields(input: unknown, allowed: readonly string[]): void {
   if (typeof input !== "object" || input === null || Array.isArray(input) ||
@@ -113,6 +115,7 @@ export function normalizeCourseCreation(input: CreateCoursePackageInput): Course
     vehicleClassIds: normalizeCourseVehicleClassIds(input.vehicleClassIds),
     includesTheory: validateCourseBoolean(input.includesTheory),
     amountMinor: validateCourseAmountMinor(input.amountMinor),
+    ...(input.financialTerms === undefined ? {} : { financialTerms: validateFinancialTerms(input.financialTerms, input.amountMinor) }),
   };
 }
 
@@ -125,6 +128,7 @@ export function normalizeCourseUpdate(input: UpdateCoursePackageInput): UpdateCo
     ...(input.vehicleClassIds === undefined ? {} : { vehicleClassIds: normalizeCourseVehicleClassIds(input.vehicleClassIds) }),
     ...(input.includesTheory === undefined ? {} : { includesTheory: validateCourseBoolean(input.includesTheory) }),
     ...(input.amountMinor === undefined ? {} : { amountMinor: validateCourseAmountMinor(input.amountMinor) }),
+    ...(input.financialTerms === undefined ? {} : { financialTerms: parseFinancialTerms(input.financialTerms) }),
   };
 }
 
@@ -156,6 +160,7 @@ export function validateCoursePackage(entity: ICoursePackage): ICoursePackage {
     vehicleClassIds: normalizeCourseVehicleClassIds(entity.vehicleClassIds),
     includesTheory: validateCourseBoolean(entity.includesTheory),
     amountMinor: validateCourseAmountMinor(entity.amountMinor),
+    ...(entity.financialTerms === undefined ? {} : { financialTerms: validateFinancialTerms(entity.financialTerms, entity.amountMinor) }),
     currency: config.CURRENCY,
     version: validateCourseVersion(entity.version),
     submissionFence: validateSubmissionFence(entity.submissionFence),

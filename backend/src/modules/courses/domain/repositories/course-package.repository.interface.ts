@@ -22,7 +22,7 @@ export interface ICoursePackagePage<T> {
 
 export type RegistrationCourseChoice = Pick<ICoursePackage, "id" | "version" | "vehicleClassIds" | "includesTheory">;
 export interface IRegistrationCourseRepository extends Pick<ICoursePackageRepository, "findById"> {
-  listRegistrationChoices(activeVehicleClassIds: readonly string[], pagination: ICoursePackagePagination): Promise<ICoursePackagePage<RegistrationCourseChoice>>;
+  listRegistrationChoices(activeVehicleClassIds: readonly string[], pagination: ICoursePackagePagination, referenceCodes?: ReadonlyMap<string, string>): Promise<ICoursePackagePage<RegistrationCourseChoice>>;
 }
 
 export interface ICoursePackageMutationCondition {

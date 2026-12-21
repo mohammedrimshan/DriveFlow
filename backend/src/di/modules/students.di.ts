@@ -1,3 +1,4 @@
+import type { IAdmissionRegistration } from "../../modules/students/application/services/admission-registration.interface.js";
 import type { DependencyContainer } from "tsyringe";
 
 import { parseTurnstileEnvironment } from "../../config/turnstile.config.js";
@@ -35,8 +36,13 @@ function normalizeRegion(value: string): string {
   return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-export function registerStudentRegistrationDependencies(container: DependencyContainer, settings: NodeJS.ProcessEnv, mobile = false): void {
-  const captcha = new TurnstileVerificationService(parseTurnstileEnvironment(settings));
+export function registerStudentRegistrationDependencies(container: DependencyContainer, settings: NodeJS.ProcessEnv, mobile = false, verificationTransport?: typeof fetch): void {
+  if (verificationTransport && (settings.NODE_ENV !== "test" || process.env.NODE_ENV !== "test" ||
+    settings.MONGODB_URI !== "mongodb://127.0.0.1:27017/driveflow_acceptance?replicaSet=rs0&directConnection=true" ||
+    process.env.MONGODB_URI !== settings.MONGODB_URI || process.env.DRIVEFLOW_ACCEPTANCE_AUTHORIZED !== "yes")) {
+    throw new Error("Acceptance CAPTCHA transport is not authorized");
+  }
+  const captcha = new TurnstileVerificationService(parseTurnstileEnvironment(settings), undefined, verificationTransport);
   // Validate configuration and reuse the complete OTP graph when already registered.
   registerOtpDependencies(container, settings);
 
@@ -64,6 +70,7 @@ export function registerStudentRegistrationDependencies(container: DependencyCon
   container.registerInstance(tokens.VALIDATION, validation);
   if (mobile) {
     container.registerInstance(tokens.MOBILE_REGISTRATION, new MobileRegistrationService({ drafts, sessions, profiles, credentials, transactions, captcha, validation,
+      ...(container.isRegistered(DI_TOKENS.ADMISSIONS.SERVICE) ? { admission: container.resolve<IAdmissionRegistration>(DI_TOKENS.ADMISSIONS.SERVICE) } : {}),
       users: container.resolve<IMobileStudentUserRepository>(DI_TOKENS.AUTH.USER_REPOSITORY), passwords: container.resolve<IPasswordService>(DI_TOKENS.AUTH.PASSWORD_SERVICE),
       courses: container.resolve<IRegistrationCourseRepository>(DI_TOKENS.COURSES.REPOSITORY), snapshots: container.resolve<CoursePackageSnapshotService>(DI_TOKENS.COURSES.SNAPSHOT),
       references: container.resolve<IVehicleClassReferenceRepository>(DI_TOKENS.MASTER_DATA.VEHICLE_CLASS_REFERENCE_REPOSITORY),

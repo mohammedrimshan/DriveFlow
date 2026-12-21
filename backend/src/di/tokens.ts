@@ -2,6 +2,7 @@ const transactionManagerToken = Symbol("MongoTransactionManager");
 
 export const DI_TOKENS = {
   TRANSACTION_MANAGER: transactionManagerToken,
+  ADMISSIONS: { SERVICE: Symbol("AdmissionService"), PAYMENTS: Symbol("PaymentService") },
   COURSES: {
     REPOSITORY: Symbol("CoursePackageRepository"),
     SNAPSHOT: Symbol("CoursePackageSnapshotService"),

@@ -2,6 +2,7 @@ import { Schema, model, type Model, type Types } from "mongoose";
 
 import { RegistrationSource } from "../../../../shared/constants/enums/index.js";
 import { StudentPaymentStatus } from "../../../../shared/constants/enums/student-payment-status.enum.js";
+import { financialTermsSchema } from "../../../courses/infrastructure/schemas/course-financial-terms.schema.js";
 import type { ICoursePackageSnapshot } from "../../../courses/domain/entities/course-package-snapshot.entity.js";
 import { COURSE_PACKAGE_CONFIG } from "../../../../config/course-package.config.js";
 import type { IStudentProfile } from "../../domain/entities/student-profile.entity.js";
@@ -42,6 +43,7 @@ const snapshotReference = new Schema<NonNullable<IStudentProfileModel["courseSna
 const snapshotSchema = new Schema<NonNullable<IStudentProfileModel["courseSnapshot"]>>({ courseId: { type: Schema.Types.ObjectId, required: true }, code: { type: String, required: true }, name: { type: String, required: true },
   vehicleClasses: { type: [snapshotReference], required: true }, includesTheory: { type: Boolean, required: true },
   amountMinor: { type: Number, required: true, min: COURSE_PACKAGE_CONFIG.MIN_AMOUNT_MINOR, max: COURSE_PACKAGE_CONFIG.MAX_AMOUNT_MINOR, validate: Number.isSafeInteger },
+  financialTerms: { type: financialTermsSchema, default: undefined },
   currency: { type: String, enum: [COURSE_PACKAGE_CONFIG.CURRENCY], required: true }, version: { type: Number, min: 1, required: true, validate: Number.isSafeInteger },
   capturedAt: { type: Date, required: true } }, { _id: false, strict: "throw" });
 const paymentSchema = new Schema<NonNullable<IStudentProfileModel["payment"]>>({ status: { type: String, enum: Object.values(StudentPaymentStatus), required: true },

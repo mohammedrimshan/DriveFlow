@@ -9,6 +9,7 @@ export class CoursePackageResponseMapper {
     return {
       id: course.id, code: course.code, name: course.name, description: course.description,
       vehicleClassIds: [...course.vehicleClassIds], includesTheory: course.includesTheory,
+      ...(course.financialTerms === undefined ? {} : { financialTerms: course.financialTerms }),
       amountMinor: course.amountMinor, currency: course.currency, version: course.version,
       isActive: course.isActive, createdByUserId: course.createdByUserId, updatedByUserId: course.updatedByUserId,
       createdAt: course.createdAt.toISOString(), updatedAt: course.updatedAt.toISOString(),

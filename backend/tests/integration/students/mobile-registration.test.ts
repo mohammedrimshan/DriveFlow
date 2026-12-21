@@ -46,7 +46,15 @@ import { diContainer } from "../../../src/di/container.js";
 import { createApp } from "../../../src/app.js";
 import { OTP_CONFIG } from "../../../src/config/otp.config.js";
 import { env } from "../../../src/config/env.config.js";
-import { Types, mongo } from "mongoose";
+import mongoose, { Types, mongo } from "mongoose";
+import { AdmissionRepository } from "../../../src/modules/admissions/infrastructure/repositories/admission.repository.js";
+import { AdmissionIdentityRepository } from "../../../src/modules/auth/infrastructure/repositories/admission-identity.repository.js";
+import { AdmissionService } from "../../../src/modules/admissions/application/services/admission.service.js";
+import { NotificationOutboxRepository } from "../../../src/modules/notifications/infrastructure/notification-outbox.repository.js";
+import { ADMISSION_COLLECTIONS, ADMISSION_INDEXES, ADMISSION_VALIDATORS } from "../../../src/infrastructure/database/migrations/admissions-migration-indexes.js";
+import { terms } from "../../fixtures/admission-terms.fixture.js";
+const revisedTerms = { ...terms, motorcycle: { count: 0, durationMinutes: null }, installments: [{ completedSessions: 15, amountMinor: 700000 }] };
+
 
 const ip = "127.0.0.1";
 const phone = "+919876543210";
@@ -70,14 +78,16 @@ beforeAll(async () => {
 beforeEach(() => { const now = new Date(); vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
-function fixture(sms = new FakeSmsService("test")) {
+function fixture(sms = new FakeSmsService("test"), revised = false) {
   const drafts = new StudentRegistrationDraftRepository();
   const sessions = new RegistrationDraftSessionRepository();
   const profiles = new StudentProfileRepository();
   const users = new UserRepository();
   const references = new MasterDataRepository();
   const locations = new LocationRepository();
-  const courses = new CoursePackageRepository();
+  const courses = new CoursePackageRepository(revised);
+  const admissionRepository = new AdmissionRepository();
+  const admission = new AdmissionService(admissionRepository, new AdmissionIdentityRepository(), profiles, new NotificationOutboxRepository(), transactions, true);
   const passwords = new BcryptPasswordService();
   const snapshots = new CoursePackageSnapshotService(courses, references);
   const otpSecurity = new NodeOtpSecurityService("ab".repeat(32));
@@ -88,10 +98,10 @@ function fixture(sms = new FakeSmsService("test")) {
   const validation = new SelfRegistrationValidation(locations, references, { isSupportedOutsideKerala: (name) => name === "Tamil Nadu" });
   const verifyUseCase = new VerifyOtpUseCase(challenges, limits, otpSecurity, transactions, challenges);
   const service = new MobileRegistrationService({ drafts, sessions, profiles, users, credentials: new RegistrationCredentialService(), transactions,
-    captcha, validation, passwords, courses, references, snapshots, generate: new GenerateOtpUseCase(issuer), resend: new ResendOtpUseCase(issuer),
+    ...(revised ? { admission } : {}), captcha, validation, passwords, courses, references, snapshots, generate: new GenerateOtpUseCase(issuer), resend: new ResendOtpUseCase(issuer),
     verify: verifyUseCase,
     proofs: new OtpProofConsumptionService(challenges, otpSecurity, challenges), challenges, otpSecurity });
-  return { service, drafts, sessions, profiles, users, courses, references, passwords, captcha, sms, otpSecurity, verifyUseCase };
+  return { service, drafts, sessions, profiles, users, courses, references, passwords, captcha, sms, otpSecurity, verifyUseCase, revised, admission, admissionRepository };
 }
 
 async function issued(f: ReturnType<typeof fixture>, number = phone) {
@@ -116,7 +126,7 @@ async function completeVerified(f: ReturnType<typeof fixture>, access: Awaited<R
   const vehicle = await f.references.create({ type: MasterDataType.VEHICLE_CLASS, code: "LMV", name: "Arbitrary pricing text", description: null, sortOrder: 0, isActive: true });
   const actor = new Types.ObjectId().toHexString();
   const created = await transactions.execute((context) => f.courses.create({ code: "INTERNAL", name: "Private course", description: "Private description",
-    vehicleClassIds: [vehicle.id], includesTheory: true, amountMinor: 1200000 }, actor, new Date(), context));
+    vehicleClassIds: [vehicle.id], includesTheory: true, amountMinor: 1200000, ...(f.revised ? { financialTerms: revisedTerms } : {}) }, actor, new Date(), context));
   const active = await transactions.execute((context) => f.courses.activate({ id: created.id, expectedVersion: created.version, updatedByUserId: actor, updatedAt: new Date() }, context));
   if (!active) throw new Error("Synthetic course activation failed");
   const details = await f.service.save(access.credential, { revision: access.draft.revision, step: "personalDetails", personalDetails: {
@@ -133,7 +143,43 @@ async function completeVerified(f: ReturnType<typeof fixture>, access: Awaited<R
     password, passwordConfirmation: password, captchaToken: "synthetic" } };
 }
 
+async function provisionAdmissionTestCollections() {
+  assertTestDatabase();
+  const db = mongoose.connection.db!;
+  const names = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((item) => item.name));
+  for (const name of ADMISSION_COLLECTIONS) if (!names.has(name)) await db.createCollection(name, { validator: ADMISSION_VALIDATORS[name], validationAction: "error", validationLevel: "strict" });
+  for (const index of ADMISSION_INDEXES) await db.collection(index.collection).createIndex(index.key, { name: index.name, ...(index.unique ? { unique: true } : {}) });
+}
+
 describe("Mobile registration integration", () => {
+  it("initializes revised admission and private financial snapshot atomically on final submission", async () => {
+    await provisionAdmissionTestCollections();
+    const f = fixture(new FakeSmsService("test"), true);
+    const ready = await complete(f);
+    expect(await f.service.submit(ready.credential, ready.submit, ip)).toEqual({ activated: true, loginRequired: true });
+    const user = await f.users.findByVerifiedStudentPhone(phone);
+    if (!user) throw new Error("Missing synthetic Student");
+    expect(user).toMatchObject({ role: UserRole.STUDENT, verificationStatus: VerificationStatus.PENDING, accountStatus: AccountStatus.ACTIVE });
+    const profile = await StudentProfileModel.findOne({ userId: user.id }).select("+courseSnapshot +payment").lean();
+    expect(profile).toMatchObject({ courseSnapshot: { amountMinor: 1200000, financialTerms: revisedTerms }, payment: { status: "UNPAID" } });
+    expect(await f.admissionRepository.findByUser(user.id)).toMatchObject({ studentId: profile?._id.toHexString(), userId: user.id, totalMinor: 1200000, terms: revisedTerms, paidMinor: 0 });
+  }, 30000);
+
+  it("rolls back revised registration when admission initialization fails after insertion", async () => {
+    await provisionAdmissionTestCollections();
+    const f = fixture(new FakeSmsService("test"), true);
+    const ready = await complete(f);
+    const initialize = f.admission.initialize.bind(f.admission);
+    vi.spyOn(f.admission, "initialize").mockImplementationOnce(async (...args) => {
+      await initialize(...args);
+      throw new Error("Synthetic admission failure");
+    });
+    await expect(f.service.submit(ready.credential, ready.submit, ip)).rejects.toThrow();
+    expect(await f.users.findByVerifiedStudentPhone(phone)).toBeNull();
+    expect(await StudentProfileModel.countDocuments({ originatingDraftId: ready.selected.id })).toBe(0);
+    expect(await mongoose.connection.db!.collection("admissions").countDocuments()).toBe(0);
+  }, 30000);
+
   it("normalizes the phone, isolates the legacy repository and rejects unverified Course access", async () => {
     const f = fixture();
     const start = await f.service.start("9876543210");

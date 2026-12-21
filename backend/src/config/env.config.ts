@@ -35,6 +35,7 @@ const envSchema = z
 
     COURSE_PACKAGES_ENABLED: coursePackagesEnabledSchema,
     STUDENT_MOBILE_REGISTRATION_ENABLED: coursePackagesEnabledSchema,
+    ADMISSION_PAYMENTS_ENABLED: coursePackagesEnabledSchema,
 
     // Database Configuration
 

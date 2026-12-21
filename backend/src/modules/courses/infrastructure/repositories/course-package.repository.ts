@@ -10,10 +10,12 @@ import type { ICoursePackageListFilter, ICoursePackageMutationCondition, ICourse
 import {
   copyCourseDate, createCoursePackage, incrementCourseVersion, incrementSubmissionFence, normalizeCourseCode,
   normalizeCoursePackageId, normalizeCourseUpdate, validateCourseBoolean, validateCoursePagination, validateCourseVersion,
-  type ICoursePackagePagination,
+  validateCoursePackage, type ICoursePackagePagination,
 } from "../../domain/services/course-package-policy.js";
 import { CoursePackageMapper, type CoursePackagePersistence, type SelectableCoursePackagePersistence } from "../mappers/course-package.mapper.js";
 import { CoursePackageModel, type ICoursePackageModel } from "../models/course-package.model.js";
+
+import { checkTrainingReferences } from "../../domain/services/course-financial-terms.js";
 
 const selectableProjection = {
   _id: 1, code: 1, name: 1, description: 1, vehicleClassIds: 1, includesTheory: 1, version: 1,
@@ -41,13 +43,14 @@ function checkedPagination(input: ICoursePackagePagination): ICoursePackagePagin
 }
 
 export class CoursePackageRepository implements ICoursePackageRepository, IRegistrationCourseRepository {
+  constructor(private readonly requireFinancialTerms = false) {}
   async create(input: CreateCoursePackageInput, creatorUserId: string, now: Date, context: ITransactionContext): Promise<ICoursePackage> {
     const session = requireMongoTransactionSession(context, CoursePackageModel.db);
     const entity = createCoursePackage(input, new Types.ObjectId().toHexString(), creatorUserId, now);
     const document = new CoursePackageModel(CoursePackageMapper.toPersistence(entity));
     // Preserve the caller's validated audit timestamp. Duplicate-key errors abort the transaction.
     await document.save({ session, timestamps: false });
-    return CoursePackageMapper.toEntity(document);
+    return CoursePackageMapper.toEntity(document.toObject());
   }
 
   findById(id: string, context?: ITransactionContext): Promise<ICoursePackage | null> {
@@ -98,11 +101,25 @@ export class CoursePackageRepository implements ICoursePackageRepository, IRegis
     return this.listPage<SelectableCoursePackagePersistence, ISelectableCoursePackage>(match, page, CoursePackageMapper.toSelectable, selectableProjection);
   }
 
-  async listRegistrationChoices(activeVehicleClassIds: readonly string[], pagination: ICoursePackagePagination): Promise<ICoursePackagePage<RegistrationCourseChoice>> {
+  async listRegistrationChoices(activeVehicleClassIds: readonly string[], pagination: ICoursePackagePagination, referenceCodes?: ReadonlyMap<string, string>): Promise<ICoursePackagePage<RegistrationCourseChoice>> {
     optionalSession();
     const page = checkedPagination(pagination);
     const match = this.selectableMatch(activeVehicleClassIds);
     if (!match) return { items: [], page: page.page, limit: page.limit, total: 0, totalPages: 0 };
+    if (this.requireFinancialTerms) {
+      const candidates = await CoursePackageModel.find(match).lean().exec();
+      const eligible = candidates.flatMap((record) => {
+        try {
+          const course = CoursePackageMapper.toEntity(record);
+          if (!course.financialTerms || !referenceCodes) return [];
+          checkTrainingReferences(course.financialTerms, course.vehicleClassIds.map((id) => referenceCodes.get(id) ?? ""));
+          return [{ _id: record._id, version: record.version }];
+        } catch (error) { if (error instanceof ValidationError) return []; throw error; }
+      });
+      if (!eligible.length) return { items: [], page: page.page, limit: page.limit, total: 0, totalPages: 0 };
+      match.$or = eligible;
+    }
+    if (!this.requireFinancialTerms) match.financialTerms = { $exists: false };
     const projection = { _id: 1, version: 1, vehicleClassIds: 1, includesTheory: 1 } as const;
     return this.listPage<Pick<SelectableCoursePackagePersistence, "_id" | "version" | "vehicleClassIds" | "includesTheory">, RegistrationCourseChoice>(match, page,
       (row) => {
@@ -152,6 +169,8 @@ export class CoursePackageRepository implements ICoursePackageRepository, IRegis
     const updatedAt = copyCourseDate(condition.updatedAt);
     const current = await this.find(match, session);
     if (current === null) return null;
+    const updated = validateCoursePackage({ ...current, ...normalized });
+    if (this.requireFinancialTerms && (targetStatus === true || (current.isActive && targetStatus !== false)) && !updated.financialTerms) throw new ValidationError();
     incrementCourseVersion(current.version);
     if (updatedAt < current.createdAt) throw new ValidationError();
     const fields = {
@@ -160,6 +179,7 @@ export class CoursePackageRepository implements ICoursePackageRepository, IRegis
       ...(normalized.vehicleClassIds === undefined ? {} : { vehicleClassIds: normalized.vehicleClassIds.map(objectId) }),
       ...(normalized.includesTheory === undefined ? {} : { includesTheory: normalized.includesTheory }),
       ...(normalized.amountMinor === undefined ? {} : { amountMinor: normalized.amountMinor }),
+      ...(normalized.financialTerms === undefined ? {} : { financialTerms: normalized.financialTerms }),
       ...(targetStatus === undefined ? {} : { isActive: targetStatus }),
       updatedByUserId: actor, updatedAt,
     };

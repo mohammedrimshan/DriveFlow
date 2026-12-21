@@ -21,6 +21,7 @@ import {
 } from "../infrastructure/logger/logger.js";
 
 import { registerMasterDataDependencies } from "./modules/master-data.di.js";
+import { registerAdmissionDependencies } from "./modules/admissions.di.js";
 import { registerCourseDependencies } from "./modules/courses.di.js";
 import { registerStudentRegistrationDependencies } from "./modules/students.di.js";
 import { registerOtpDependencies } from "./modules/otp.di.js";
@@ -30,10 +31,16 @@ import { ErrorMessage } from "../shared/constants/enums/index.js";
 const initializedContainers =
   new WeakMap<DependencyContainer, SmsConfig>();
 
+export function assertAdmissionFeatureConfiguration(configuration: Pick<typeof env, "ADMISSION_PAYMENTS_ENABLED" | "COURSE_PACKAGES_ENABLED" | "STUDENT_SELF_REGISTRATION_ENABLED" | "NODE_ENV">) {
+  if (configuration.ADMISSION_PAYMENTS_ENABLED && (!configuration.COURSE_PACKAGES_ENABLED || configuration.STUDENT_SELF_REGISTRATION_ENABLED || configuration.NODE_ENV === "production")) throw new Error(ErrorMessage.EXTERNAL_SERVICE_UNAVAILABLE);
+}
+
 export const registerDependencies = (
   container: DependencyContainer = diContainer,
   settings: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: env.NODE_ENV },
+  verificationTransport?: typeof fetch,
 ): void => {
+  assertAdmissionFeatureConfiguration(env);
   const smsConfig = parseSmsEnvironment(settings);
   const hasOtp = Object.values(DI_TOKENS.OTP).some((token) => container.isRegistered(token, false));
   if (smsConfig.SMS_PROVIDER === "disabled" && Object.values(DI_TOKENS.OTP).some((token) => container.isRegistered(token, true))) {
@@ -71,9 +78,10 @@ export const registerDependencies = (
   }
   registerAuthDependencies(container);
   registerMasterDataDependencies(container);
-  if (env.COURSE_PACKAGES_ENABLED) registerCourseDependencies(container);
+  if (env.COURSE_PACKAGES_ENABLED) registerCourseDependencies(container, env.ADMISSION_PAYMENTS_ENABLED);
+  if (env.ADMISSION_PAYMENTS_ENABLED) registerAdmissionDependencies(container, settings);
   if (env.STUDENT_SELF_REGISTRATION_ENABLED || env.STUDENT_MOBILE_REGISTRATION_ENABLED) {
-    registerStudentRegistrationDependencies(container, settings, env.STUDENT_MOBILE_REGISTRATION_ENABLED);
+    registerStudentRegistrationDependencies(container, settings, env.STUDENT_MOBILE_REGISTRATION_ENABLED, verificationTransport);
   }
 
   initializedContainers.set(container, smsConfig);

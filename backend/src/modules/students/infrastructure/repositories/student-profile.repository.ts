@@ -1,8 +1,8 @@
 import { Types, type QueryFilter, type UpdateQuery } from "mongoose";
 
 import { getMongoSession, requireMongoTransactionSession } from "../../../../infrastructure/database/mongodb/mongo-transaction-context.js";
-import { StudentPaymentStatus } from "../../../../shared/constants/enums/index.js";
-import { ValidationError } from "../../../../shared/errors/index.js";
+import { ReviewAction, StudentPaymentStatus } from "../../../../shared/constants/enums/index.js";
+import { ConflictError, ValidationError } from "../../../../shared/errors/index.js";
 import type { ITransactionContext } from "../../../../shared/interfaces/transaction-context.interface.js";
 import type { IReviewEvent } from "../../domain/entities/review-event.entity.js";
 import type { IStudentProfile } from "../../domain/entities/student-profile.entity.js";
@@ -31,10 +31,34 @@ const progressFields = {
 } as const;
 
 export class StudentProfileRepository implements IStudentProfileRepository {
+  async historicalTerms(id: string, context: ITransactionContext) {
+    const row = await StudentProfileModel.findById(id).select("+courseSnapshot +payment").session(requireMongoTransactionSession(context, StudentProfileModel.db)).lean().exec();
+    if (!row?.courseSnapshot) return null;
+    const snapshot = row.courseSnapshot;
+    return { snapshot: { ...snapshot, courseId: snapshot.courseId.toHexString(), vehicleClasses: snapshot.vehicleClasses.map((ref) => ({ ...ref, id: ref.id.toHexString() })) }, paymentStatus: row.payment?.status ?? null };
+  }
+
+  // Confirmation metadata records the latest original confirmation; corrections only change status.
+  async updatePaymentProjection(id: string, status: StudentPaymentStatus, actor: string | null, now: Date, context: ITransactionContext) {
+    const result = await StudentProfileModel.updateOne({ _id: id }, { $set: actor === null ? { "payment.status": status } : { payment: { status, confirmedByUserId: new Types.ObjectId(actor), confirmedAt: now } } }, { session: requireMongoTransactionSession(context, StudentProfileModel.db), runValidators: true }).exec();
+    if (result.matchedCount !== 1) throw new ConflictError();
+  }
+
+  async recordAdmissionEvent(id: string, action: "REVIEW_STARTED" | "REVIEW_PASSED" | "APPROVED" | "REJECTED" | "REOPENED", actor: string, reason: string | null, now: Date, context: ITransactionContext) {
+    const session = requireMongoTransactionSession(context, StudentProfileModel.db);
+    const profile = await StudentProfileModel.findById(id).session(session).exec();
+    if (!profile?.reviewInformation) throw new ConflictError();
+    const eventAction = action === "REVIEW_STARTED" ? ReviewAction.REVIEW_STARTED : action === "REVIEW_PASSED" ? ReviewAction.AUTHORIZED : action === "REOPENED" ? ReviewAction.RESUBMITTED : action === "APPROVED" ? ReviewAction.APPROVED : ReviewAction.REJECTED;
+    const event = toReviewEventPersistence({ id: new Types.ObjectId().toHexString(), action: eventAction, actorUserId: actor, reviewedRevision: profile.revision, reason, previousReviewerId: null, newReviewerId: null, occurredAt: now });
+    const fields = action === "REVIEW_STARTED" ? { "reviewInformation.assignedReviewerId": new Types.ObjectId(actor), "reviewInformation.reviewStartedAt": now } : action === "REOPENED" ? { "reviewInformation.reviewedAt": null, "reviewInformation.reviewedByUserId": null, "reviewInformation.rejectionReason": null, "reviewInformation.assignedReviewerId": null, "reviewInformation.reviewStartedAt": null, "reviewInformation.reviewedRevision": null, "reviewInformation.submittedAt": now } : action === "APPROVED" ? {} : { "reviewInformation.reviewedAt": now, "reviewInformation.reviewedByUserId": new Types.ObjectId(actor), "reviewInformation.rejectionReason": reason, "reviewInformation.reviewedRevision": profile.revision };
+    const result = await StudentProfileModel.updateOne({ _id: id, revision: profile.revision }, { $set: fields, $push: { "reviewInformation.history": event }, $inc: { revision: 1 } }, { session, runValidators: true }).exec();
+    if (result.matchedCount !== 1) throw new ConflictError();
+  }
+
   async create(data: CreateStudentProfileData, context?: ITransactionContext): Promise<IStudentProfile> {
     const session = getMongoSession(context, StudentProfileModel.db);
     if (data.originatingDraftId !== undefined || data.courseSnapshot !== undefined || data.payment !== undefined) {
-      if (!context || !data.originatingDraftId || !data.courseSnapshot || data.payment?.status !== StudentPaymentStatus.PENDING ||
+      if (!context || !data.originatingDraftId || !data.courseSnapshot || data.payment?.status !== (data.courseSnapshot.financialTerms ? StudentPaymentStatus.UNPAID : StudentPaymentStatus.PENDING) ||
         data.payment.confirmedByUserId !== null || data.payment.confirmedAt !== null) throw new ValidationError();
       requireMongoTransactionSession(context, StudentProfileModel.db);
     }

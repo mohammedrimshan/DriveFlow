@@ -1,3 +1,4 @@
+import { rejectRevisedAdmissionsForLegacyApply } from "./admissions-compatibility.js";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -36,6 +37,7 @@ export async function runStudentsMigration(db: mongo.Db, options: IStudentsMigra
     return { mode: options.mode, ...preflight, applied: false };
   }
 
+  await rejectRevisedAdmissionsForLegacyApply(db);
   const plan = preflight.migrationPlan;
   for (const name of plan.collectionsToCreate) {
     await runMigrationStage({ stage: "create-collection", collection: name }, () => db.createCollection(name));

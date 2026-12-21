@@ -1,4 +1,5 @@
 import type { COURSE_PACKAGE_CONFIG } from "../../../../config/course-package.config.js";
+import { immutableFinancialTerms, type CourseFinancialTerms } from "../services/course-financial-terms.js";
 import { ValidationError } from "../../../../shared/errors/index.js";
 import {
   copyCourseDate,
@@ -18,6 +19,7 @@ export interface ICoursePackageSnapshot {
   }[];
   readonly includesTheory: boolean;
   readonly amountMinor: number;
+  readonly financialTerms?: CourseFinancialTerms;
   readonly currency: typeof COURSE_PACKAGE_CONFIG.CURRENCY;
   readonly version: number;
   readonly capturedAt: Date;
@@ -48,6 +50,7 @@ export function createCoursePackageSnapshot(
     vehicleClasses: Object.freeze(vehicleClasses),
     includesTheory: validated.includesTheory,
     amountMinor: validated.amountMinor,
+    ...(validated.financialTerms === undefined ? {} : { financialTerms: immutableFinancialTerms(validated.financialTerms, validated.amountMinor) }),
     currency: validated.currency,
     version: validated.version,
     capturedAt: copyCourseDate(capturedAt),

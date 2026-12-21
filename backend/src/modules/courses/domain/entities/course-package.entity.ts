@@ -1,4 +1,5 @@
 import type { COURSE_PACKAGE_CONFIG } from "../../../../config/course-package.config.js";
+import type { CourseFinancialTerms } from "../services/course-financial-terms.js";
 import type { MasterDataType } from "../../../../shared/constants/enums/index.js";
 
 export interface ICoursePackage {
@@ -9,6 +10,7 @@ export interface ICoursePackage {
   readonly vehicleClassIds: readonly string[];
   readonly includesTheory: boolean;
   readonly amountMinor: number;
+  readonly financialTerms?: CourseFinancialTerms;
   readonly currency: typeof COURSE_PACKAGE_CONFIG.CURRENCY;
   readonly version: number;
   readonly submissionFence: number;
@@ -20,7 +22,7 @@ export interface ICoursePackage {
 }
 
 export type CoursePackageEditableFields = Pick<ICoursePackage,
-  "name" | "description" | "vehicleClassIds" | "includesTheory" | "amountMinor">;
+  "name" | "description" | "vehicleClassIds" | "includesTheory" | "amountMinor" | "financialTerms">;
 
 export type CreateCoursePackageInput = Omit<CoursePackageEditableFields, "description"> & {
   readonly code: string;

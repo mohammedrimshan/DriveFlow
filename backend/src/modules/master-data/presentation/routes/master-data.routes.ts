@@ -41,11 +41,15 @@ import {
 
 import adminMasterDataRoutes from "./admin-master-data.routes.js";
 
-export const normalMasterDataReadAccess: RequestHandler = (req, res, next) => authMiddleware(req, res, (error?: unknown) => {
+import { env } from "../../../../config/env.config.js";
+
+export const createNormalMasterDataReadAccess = (admissionsEnabled: boolean): RequestHandler => (req, res, next) => authMiddleware(req, res, (error?: unknown) => {
   if (error) return next(error);
-  if (req.auth?.role === UserRole.STUDENT && req.auth.verificationStatus === VerificationStatus.PENDING) return next(new ForbiddenError());
+  if (req.auth?.role === UserRole.STUDENT && (req.auth.verificationStatus === VerificationStatus.PENDING || (admissionsEnabled && req.auth.verificationStatus !== VerificationStatus.APPROVED))) return next(new ForbiddenError());
   next();
 });
+
+export const normalMasterDataReadAccess: RequestHandler = createNormalMasterDataReadAccess(env.ADMISSION_PAYMENTS_ENABLED);
 
 export function createMasterDataRouter(readAccess: RequestHandler = normalMasterDataReadAccess): Router {
   const router = Router();

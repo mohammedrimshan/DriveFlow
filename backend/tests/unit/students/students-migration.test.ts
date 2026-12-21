@@ -42,6 +42,7 @@ function fixture(settings: {
   missingAfterCreate?: string;
   versionedSessionWithoutUserVersion?: boolean;
   revisedRecords?: boolean;
+  revisedFinancial?: boolean;
 } = {}) {
   const userId = new mongo.ObjectId();
   const profiles = new Map<string, mongo.Document>();
@@ -57,6 +58,7 @@ function fixture(settings: {
     ["locations", []],
     ["otp_challenges", [legacyOtp]],
   ]);
+  if (settings.revisedFinancial) indexes.set("course_packages", []);
   const createCollection = vi.fn(async (name: string) => { events.push("collection:" + name); indexes.set(name, []); });
   const command = vi.fn(async () => ({
     setName: settings.wrongReplica ? "unexpected" : "rs0",
@@ -87,7 +89,7 @@ function fixture(settings: {
         },
       };
     },
-    countDocuments: async () => name === "users" ? 1 : name === "otp_challenges" ? liveOtp : 0,
+    countDocuments: async () => name === "course_packages" && settings.revisedFinancial ? 1 : name === "users" ? 1 : name === "otp_challenges" ? liveOtp : 0,
     createIndex: async (key: mongo.IndexDescriptionInfo["key"], indexOptions: mongo.CreateIndexesOptions) => {
       if (settings.interruptIndexBuild && indexOptions.name === settings.interruptIndexBuild) {
         settings.interruptIndexBuild = undefined;
@@ -293,6 +295,9 @@ describe("students-v1 migration", () => {
       const apply = (hash: string) => parseStudentsMigrationArguments([
         "--mode", "apply", ...target, ...approvedFlags, "--backup-file", path, "--backup-sha256", hash,
       ]);
+      const revised = fixture({ revisedFinancial: true });
+      await expect(runStudentsMigration(revised.db, apply(backupHash))).rejects.toThrow();
+      expect(revised.events).toEqual([]);
       const f = fixture({ interruptIndexBuild: "uq_users_email" });
       await expect(runStudentsMigration(f.db, apply("0".repeat(64)))).rejects.toThrow();
       expect(f.command).not.toHaveBeenCalled();

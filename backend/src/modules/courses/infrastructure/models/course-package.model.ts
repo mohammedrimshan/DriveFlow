@@ -2,6 +2,7 @@ import { Schema, model, type Model, type Types } from "mongoose";
 
 import { COURSE_PACKAGE_CONFIG as config } from "../../../../config/course-package.config.js";
 import type { ICoursePackage } from "../../domain/entities/course-package.entity.js";
+import { financialTermsSchema } from "../schemas/course-financial-terms.schema.js";
 import { normalizeCourseCode } from "../../domain/services/course-package-policy.js";
 
 export interface ICoursePackageModel extends Omit<ICoursePackage,
@@ -26,6 +27,7 @@ const coursePackageSchema = new Schema<ICoursePackageModel>({
   includesTheory: { type: Boolean, required: true },
   amountMinor: { type: Number, required: true, min: config.MIN_AMOUNT_MINOR, max: config.MAX_AMOUNT_MINOR,
     validate: Number.isSafeInteger },
+  financialTerms: { type: financialTermsSchema, default: undefined },
   currency: { type: String, required: true, enum: [config.CURRENCY], immutable: true, default: config.CURRENCY },
   version: { type: Number, required: true, min: config.INITIAL_VERSION, default: config.INITIAL_VERSION,
     validate: Number.isSafeInteger },

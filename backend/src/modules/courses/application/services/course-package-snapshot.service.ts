@@ -5,6 +5,8 @@ import { normalizeCoursePackageId, validateCourseVersion } from "../../domain/se
 import { createCoursePackageSnapshot } from "../../domain/entities/course-package-snapshot.entity.js";
 import { courseConflict, courseNotFound, courseUnavailable, fenceReferences } from "../use-cases/course-package.use-cases.js";
 
+import { checkTrainingReferences } from "../../domain/services/course-financial-terms.js";
+
 export class CoursePackageSnapshotService {
   constructor(private readonly repository: ICoursePackageRepository, private readonly references: IVehicleClassReferenceRepository) {}
 
@@ -20,6 +22,7 @@ export class CoursePackageSnapshotService {
       throw courseUnavailable();
     }
     const references = await fenceReferences(this.references, fenced.vehicleClassIds, context);
+    if (fenced.financialTerms) checkTrainingReferences(fenced.financialTerms, references.map((reference) => reference.code));
     return createCoursePackageSnapshot(fenced, references, new Date());
   }
 }

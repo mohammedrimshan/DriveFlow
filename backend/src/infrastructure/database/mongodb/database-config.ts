@@ -13,9 +13,9 @@ const connectionOptions: ConnectOptions = {
 
   connectTimeoutMS: 10000,
 
-  autoIndex: env.NODE_ENV !== "production" && !env.STUDENT_MOBILE_REGISTRATION_ENABLED,
+  autoIndex: env.NODE_ENV !== "production" && !env.STUDENT_MOBILE_REGISTRATION_ENABLED && !env.ADMISSION_PAYMENTS_ENABLED,
 
-  autoCreate: env.NODE_ENV !== "production" && !env.STUDENT_MOBILE_REGISTRATION_ENABLED,
+  autoCreate: env.NODE_ENV !== "production" && !env.STUDENT_MOBILE_REGISTRATION_ENABLED && !env.ADMISSION_PAYMENTS_ENABLED,
 };
 
 export const DATABASE_CONFIG = {

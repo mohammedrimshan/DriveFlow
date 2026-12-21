@@ -9,12 +9,12 @@ import { ActivateCoursePackageUseCase, CreateCoursePackageUseCase, DeactivateCou
   ListCoursePackagesUseCase, ListSelectableCoursePackagesUseCase, UpdateCoursePackageUseCase } from "../../modules/courses/application/use-cases/course-package.use-cases.js";
 import { CoursePackageController } from "../../modules/courses/presentation/controllers/course-package.controller.js";
 
-export function registerCourseDependencies(container: DependencyContainer): void {
+export function registerCourseDependencies(container: DependencyContainer, requireFinancialTerms = false): void {
   const tokens = DI_TOKENS.COURSES;
   const repository = (c: DependencyContainer) => c.resolve<ICoursePackageRepository>(tokens.REPOSITORY);
   const references = (c: DependencyContainer) => c.resolve<IVehicleClassReferenceRepository>(DI_TOKENS.MASTER_DATA.VEHICLE_CLASS_REFERENCE_REPOSITORY);
   const transactions = (c: DependencyContainer) => c.resolve<ITransactionManager>(DI_TOKENS.TRANSACTION_MANAGER);
-  container.register<ICoursePackageRepository>(tokens.REPOSITORY, { useFactory: instanceCachingFactory(() => new CoursePackageRepository()) });
+  container.register<ICoursePackageRepository>(tokens.REPOSITORY, { useFactory: instanceCachingFactory(() => new CoursePackageRepository(requireFinancialTerms)) });
   container.register(tokens.SNAPSHOT, { useFactory: (c) => new CoursePackageSnapshotService(repository(c), references(c)) });
   container.register(tokens.CREATE, { useFactory: (c) => new CreateCoursePackageUseCase(repository(c), references(c), transactions(c)) });
   container.register(tokens.UPDATE, { useFactory: (c) => new UpdateCoursePackageUseCase(repository(c), references(c), transactions(c)) });

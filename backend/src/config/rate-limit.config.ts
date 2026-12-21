@@ -1,6 +1,7 @@
 const ONE_MINUTE = 60 * 1000;
 
 export const RATE_LIMIT_CONFIG = {
+  RECEIPT_UPLOAD: { windowMs: 15 * ONE_MINUTE, limit: 20 },
   GENERAL: {
     windowMs: 15 * ONE_MINUTE,
     limit: 200,

@@ -15,7 +15,7 @@ function installedIndexes(): mongo.IndexDescriptionInfo[] {
   return COURSE_INDEXES.map((index) => ({ v: 2, ...index }));
 }
 
-function database(initiallyExists = false, initialIndexes: mongo.IndexDescriptionInfo[] = []) {
+function database(initiallyExists = false, initialIndexes: mongo.IndexDescriptionInfo[] = [], revisedFinancial = false) {
   let exists = initiallyExists;
   const indexes = [...initialIndexes];
   const createIndex = vi.fn(async (key: Record<string, 1>, options: { name: string; unique?: boolean }) => {
@@ -24,7 +24,7 @@ function database(initiallyExists = false, initialIndexes: mongo.IndexDescriptio
   const createCollection = vi.fn(async () => { exists = true; });
   const listCollections = vi.fn(() => ({ toArray: async () => exists ? [{ name: COURSE_COLLECTION, type: "collection", options: {} }] : [] }));
   const collection = vi.fn(() => ({ listIndexes: () => ({ toArray: async () => indexes }),
-    aggregate: () => ({ hasNext: async () => false }), createIndex }));
+    aggregate: () => ({ hasNext: async () => false }), countDocuments: async () => revisedFinancial ? 1 : 0, createIndex }));
   const command = vi.fn(async () => ({ setName: "rs0", isWritablePrimary: true, logicalSessionTimeoutMinutes: 30, maxWireVersion: 21 }));
   const db = { databaseName: "driveflow_test", listCollections, collection, createCollection, command } as unknown as mongo.Db;
   return { db, createIndex, createCollection, listCollections, collection, command };
@@ -102,6 +102,10 @@ describe("Course flag and migration safeguards", () => {
       const hash = createHash("sha256").update("synthetic").digest("hex");
       const apply = parseCoursesMigrationArguments(["--mode", "apply", ...target, "--maintenance-authorized", "yes",
         "--restore-verified", "yes", "--backup-file", file, "--backup-sha256", hash]);
+      const revised = database(true, installedIndexes(), true);
+      await expect(runCoursesMigration(revised.db, apply)).rejects.toThrow();
+      expect(revised.createIndex).not.toHaveBeenCalled();
+      expect(revised.createCollection).not.toHaveBeenCalled();
       const f = database();
       await expect(runCoursesMigration(f.db, { ...apply, apply: { ...apply.apply!, backupSha256: "0".repeat(64) } })).rejects.toThrow();
       expect(f.createCollection).not.toHaveBeenCalled();

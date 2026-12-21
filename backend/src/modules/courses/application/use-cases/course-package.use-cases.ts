@@ -10,6 +10,8 @@ import { COURSE_PACKAGE_CONFIG } from "../../../../config/course-package.config.
 import type { CoursePackageListDTO, CoursePackageVersionDTO, CreateCoursePackageDTO, UpdateCoursePackageDTO } from "../dto/course-package-request.dto.js";
 import { CoursePackageResponseMapper as Mapper } from "../mappers/course-package-response.mapper.js";
 
+import { checkTrainingReferences } from "../../domain/services/course-financial-terms.js";
+
 export function courseNotFound(): AppError {
   return new AppError(ErrorMessage.COURSE_PACKAGE_NOT_FOUND, HttpStatusCode.NOT_FOUND, ErrorCode.COURSE_PACKAGE_NOT_FOUND);
 }
@@ -63,7 +65,8 @@ export class CreateCoursePackageUseCase {
     const now = new Date();
     try {
       const result = await this.transactions.execute(async (context) => {
-        await fenceReferences(this.references, data.vehicleClassIds, context);
+        const references = await fenceReferences(this.references, data.vehicleClassIds, context);
+        if (data.financialTerms) checkTrainingReferences(data.financialTerms, references.map((reference) => reference.code));
         return this.repository.create(data, creator, now, context);
       });
       return Mapper.toAdmin(result);
@@ -87,8 +90,12 @@ export class UpdateCoursePackageUseCase {
     if (Object.keys(normalized).length === 0) throw new ValidationError();
     const expected = condition(id, expectedVersion, actor);
     return Mapper.toAdmin(await this.transactions.execute(async (context) => {
-      await currentCourse(this.repository, expected.id, expected.expectedVersion, context);
-      if (normalized.vehicleClassIds !== undefined) await fenceReferences(this.references, normalized.vehicleClassIds, context);
+      const current = await currentCourse(this.repository, expected.id, expected.expectedVersion, context);
+      if (normalized.vehicleClassIds !== undefined || normalized.financialTerms !== undefined) {
+        const references = await fenceReferences(this.references, normalized.vehicleClassIds ?? current.vehicleClassIds, context);
+        const terms = normalized.financialTerms ?? current.financialTerms;
+        if (terms) checkTrainingReferences(terms, references.map((reference) => reference.code));
+      }
       return changedCourse(await this.repository.update(expected, normalized, context));
     }));
   }
@@ -103,7 +110,8 @@ export class ActivateCoursePackageUseCase {
     return Mapper.toAdmin(await this.transactions.execute(async (context) => {
       const course = await currentCourse(this.repository, expected.id, expected.expectedVersion, context);
       if (course.isActive) throw courseConflict();
-      await fenceReferences(this.references, course.vehicleClassIds, context);
+      const references = await fenceReferences(this.references, course.vehicleClassIds, context);
+      if (course.financialTerms) checkTrainingReferences(course.financialTerms, references.map((reference) => reference.code));
       return changedCourse(await this.repository.activate(expected, context));
     }));
   }

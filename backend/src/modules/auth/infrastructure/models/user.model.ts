@@ -21,6 +21,7 @@ export interface IUserModel {
   phone: string | null;
   passwordHash: string;
   securityVersion: number;
+  admissionAuthorizationFence?: number;
 
   role: UserRole;
   accountStatus: AccountStatus;
@@ -37,6 +38,7 @@ export interface IUserModel {
 
 const userSchema = new Schema<IUserModel>(
   {
+    admissionAuthorizationFence: { type: Number, default: undefined },
     email: {
       type: String,
       default: null,

@@ -36,6 +36,11 @@ const createRateLimiter = (
   });
 };
 
+export const receiptUploadRateLimiter = createRateLimiter(
+  { ...RATE_LIMIT_CONFIG.RECEIPT_UPLOAD, identifier: "receipt-upload" },
+  ErrorMessage.TOO_MANY_REQUESTS,
+);
+
 // General API rate limiter
 export const generalRateLimiter = createRateLimiter(
   {

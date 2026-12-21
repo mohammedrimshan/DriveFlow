@@ -5,6 +5,8 @@ import { normalizeCourseCode, normalizeCourseDescription, normalizeCourseName, n
   normalizeCourseVehicleClassIds, validateCourseAmountMinor, validateCourseBoolean, validateCoursePagination,
   validateCourseVersion } from "../../domain/services/course-package-policy.js";
 
+import { parseFinancialTerms } from "../../domain/services/course-financial-terms.js";
+
 function validated<T>(policy: (value: unknown) => T) {
   return z.unknown().transform((value, context) => {
     try { return policy(value); }
@@ -21,13 +23,14 @@ const editable = {
   vehicleClassIds: validated(normalizeCourseVehicleClassIds),
   includesTheory: validated(validateCourseBoolean),
   amountMinor: validated(validateCourseAmountMinor),
+  financialTerms: validated(parseFinancialTerms).optional(),
 };
 const strictError = { error: ErrorMessage.VALIDATION_FAILED };
 export const createCoursePackageSchema = z.strictObject({ code: validated(normalizeCourseCode), ...editable }, strictError);
 export const updateCoursePackageSchema = z.strictObject({
   expectedVersion: validated(validateCourseVersion),
   name: editable.name.optional(), description: editable.description, vehicleClassIds: editable.vehicleClassIds.optional(),
-  includesTheory: editable.includesTheory.optional(), amountMinor: editable.amountMinor.optional(),
+  includesTheory: editable.includesTheory.optional(), amountMinor: editable.amountMinor.optional(), financialTerms: editable.financialTerms,
 }, strictError).refine(({ expectedVersion: _version, ...changes }) => Object.values(changes).some((value) => value !== undefined),
   ErrorMessage.VALIDATION_FAILED);
 export const coursePackageVersionSchema = z.strictObject({ expectedVersion: validated(validateCourseVersion) }, strictError);

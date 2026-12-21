@@ -67,13 +67,21 @@ process.env.COURSE_PACKAGES_ENABLED = coursesEnabled;
 const mobileEnabled = result.parsed.STUDENT_MOBILE_REGISTRATION_ENABLED ?? "false";
 if (mobileEnabled !== "false") throw new Error("Mobile registration deployment flag must remain disabled during regression tests");
 process.env.STUDENT_MOBILE_REGISTRATION_ENABLED = mobileEnabled;
+if ((result.parsed.ADMISSION_PAYMENTS_ENABLED ?? "false") !== "false" || !["disabled", "fake"].includes(result.parsed.RECEIPT_STORAGE_PROVIDER ?? "disabled")) throw new Error("Unsafe admission test configuration");
+process.env.ADMISSION_PAYMENTS_ENABLED = "false";
+process.env.RECEIPT_STORAGE_PROVIDER = "disabled";
 for (const variable of ["OTP_HASH_SECRET", "EMAIL_OTP_PROVIDER", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"] as const) {
   const value = result.parsed[variable];
   if (value === undefined) delete process.env[variable];
   else process.env[variable] = value;
 }
 
+if (process.env.EMAIL_OTP_PROVIDER && !["disabled", "fake"].includes(process.env.EMAIL_OTP_PROVIDER)) throw new Error("Unsafe email configuration for tests");
+
 const databaseUri = process.env.MONGODB_URI;
+if (databaseUri !== "mongodb://127.0.0.1:27017/driveflow_test?replicaSet=rs0&directConnection=true") {
+  throw new Error("Unsafe database URI: isolated replica-set target required");
+}
 
 if (!databaseUri) {
   throw new Error(

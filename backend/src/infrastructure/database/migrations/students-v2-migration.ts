@@ -1,3 +1,4 @@
+import { rejectRevisedAdmissionsForLegacyApply } from "./admissions-compatibility.js";
 import { isDeepStrictEqual } from "node:util";
 import type { mongo } from "mongoose";
 import { OtpPurpose, OtpStatus, OtpSubjectType, RegistrationDraftSessionScope, RegistrationDraftStatus, RegistrationSource } from "../../../shared/constants/enums/index.js";
@@ -99,6 +100,7 @@ export async function runStudentsV2Migration(db: mongo.Db, options: IStudentsMig
   if (options.mode === "apply") await verifyApplyPrerequisites(options);
   const before = await inspect(db, options.replicaSet);
   if (options.mode !== "apply" || before.blockers.length) return { mode: options.mode, ...before };
+  await rejectRevisedAdmissionsForLegacyApply(db);
   for (const index of before.plan.missing) await db.collection(index.collection).createIndex(index.key, studentsIndexOptions(index));
   const installed = await inspect(db, options.replicaSet);
   if (installed.plan.missing.length || installed.blockers.length) throw new Error("Revised index verification failed");

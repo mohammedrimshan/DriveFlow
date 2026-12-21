@@ -376,8 +376,8 @@ describe("immutable snapshot contract", () => {
 
 describe("compile-time contract restrictions", () => {
   it("excludes server-controlled creation and ordinary update fields", () => {
-    expectTypeOf<keyof CreateCoursePackageInput>().toEqualTypeOf<"code" | "name" | "description" | "vehicleClassIds" | "includesTheory" | "amountMinor">();
-    expectTypeOf<keyof UpdateCoursePackageInput>().toEqualTypeOf<"name" | "description" | "vehicleClassIds" | "includesTheory" | "amountMinor">();
+    expectTypeOf<keyof CreateCoursePackageInput>().toEqualTypeOf<"code" | "name" | "description" | "vehicleClassIds" | "includesTheory" | "amountMinor" | "financialTerms">();
+    expectTypeOf<keyof UpdateCoursePackageInput>().toEqualTypeOf<"name" | "description" | "vehicleClassIds" | "includesTheory" | "amountMinor" | "financialTerms">();
   });
 
   it("restricts selectable projections to explicitly safe fields", () => {
