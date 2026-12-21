@@ -118,7 +118,7 @@ The trusted application resolver derives authorization fields and client IP from
 | Workflow | Contract status |
 | --- | --- |
 | Mobile-only student registration (7.5) | Implemented and developer-verified. Mobile authorization and verification, read-only verified contact, unified form validation, password creation, CAPTCHA and atomic submission are documented below. |
-| Course packages and admission (7.4/7.6) | Course management and price-private Student selection are implemented and developer-verified. Payment confirmation and admission approval remain Phase 7.6 work. |
+| Course packages and admission (7.4/7.6) | Course management and price-private Student selection are implemented and developer-verified. Payment confirmation and admission approval are implemented in Phase 7.6, pending developer verification. |
 | Password recovery (7.11A) | Define eligible parent recovery authorization, OTP proof and credential lifecycle. |
 | Mobile-number change (7.11B) | Define the authorized change/restart lifecycle, verification and approval requirements. |
 
@@ -208,3 +208,32 @@ Implemented and developer-verified. Live frontend registration and production de
 Draft state includes `id`, `revision`, `expiresAt`, `mobileVerified`, `captchaBinding`. Verified state additionally includes `phone`, `personalDetails`, `presentAddress`, `permanentAddress` and nullable `selectedCourse:{id,version}`. Dates of birth use YYYY-MM-DD. OTP delivery is `{channel:"SMS",delivery:"accepted",challengeId,generation}` or `{channel:"SMS",delivery:"failed"|"uncertain"}`. UUID request IDs correlate one dispatch; OTPs are six-character strings preserving leading zero. CAPTCHA actions are `student_registration_otp` and `student_registration_activation`, with the current opaque `captchaBinding` supplied as cdata. Obtain fresh CAPTCHA authorization for each dispatch or submission attempt.
 
 Course items contain only `{id,version,includesTheory,vehicleClasses:[{id,label}]}` where every label is controlled non-null text. Eligible packages contain only active, existing vehicle classes with recognized codes LMV, MCWG, MCWOG or TRANS. Unidentified packages are excluded before pagination and total counting. Selection and final submission revalidate authoritative reference eligibility and return `COURSE_PACKAGE_UNAVAILABLE` on an ineligible Course. No arbitrary Course names, codes, descriptions, private prices or snapshot data are returned. Selection conflicts require refresh and explicit reselection. Verified registration may use eligible Master Data dropdown/postal reads except the raw vehicle-class route. The legacy dual-contact routes and legacy email-only Student registration endpoint are unavailable while revised registration is enabled. Pending normal Student accounts may log in and restore Auth sessions but cannot access Master Data. Error responses use HTTP 400 `VALIDATION_ERROR` or `OTP_INVALID`, 401 `AUTHENTICATION_ERROR`, 403 `AUTHORIZATION_ERROR` or `CSRF_VALIDATION_FAILED`, 404 `RESOURCE_NOT_FOUND` for disabled routes or `COURSE_PACKAGE_NOT_FOUND` for a missing submission Course, 409 `DUPLICATE_RESOURCE` for stale revision/duplicate registration, `OTP_CONFLICT`, `COURSE_PACKAGE_VERSION_CONFLICT` or `COURSE_PACKAGE_UNAVAILABLE`, 410 `OTP_EXPIRED`, 429 `RATE_LIMIT_EXCEEDED` and 503 `EXTERNAL_SERVICE_UNAVAILABLE`. Failed or uncertain SMS delivery must not be automatically retried.
+
+## Phase 7.6 — Admission and payment HTTP contracts
+
+These implemented routes are gated by `ADMISSION_PAYMENTS_ENABLED`, which defaults to false. All paths are relative to the existing API prefix. Authenticated active and approved Staff/Super Admin may use staff routes; admin routes require Super Admin. Student own routes use verified normal Auth identity and retain access for pending and rejected students. Existing CSRF, response and error conventions apply. Financial responses are no-store.
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | /admissions | Staff |
+| GET | /admissions/:id | Staff |
+| POST | /admissions/:id/review/start | Staff |
+| POST | /admissions/:id/review/approve | Staff |
+| POST | /admissions/:id/review/reject | Staff |
+| POST | /admissions/:id/reopen | Admin |
+| POST | /admissions/legacy/:userId/terms | Admin |
+| GET | /students/me/admission | Student own |
+| POST | /admissions/:id/payment-receipts | Staff, admin for correction |
+| POST | /admissions/:id/payments | Staff |
+| GET | /admissions/:id/payments | Staff |
+| GET | /admissions/:id/payment-summary | Staff |
+| POST | /payments/:id/corrections | Admin |
+| GET | /payments/:id/corrections | Admin |
+| GET | /payments/:id/receipt | Owner or authorized Staff/Admin |
+| GET | /payment-receipts/:id | Owner or authorized Staff/Admin |
+| GET | /students/me/payment-summary | Student own |
+| GET | /students/me/payments | Student own |
+
+Review actions require positive `revision`, with mandatory reason for reject/reopen. Legacy terms completion accepts `terms` and `reason`, bound to the historical agreed fee. Historical zero reconciliation is deferred and has no mounted route. Upload requires a `purpose` query parameter (PAYMENT or CORRECTION), then multipart `receipt`, `operationId` (UUID) and matching `purpose`. This permits target and purpose authorization before multipart processing. Payment confirmation accepts `amountMinor`, CASH/UPI `method`, ISO calendar `paymentDate`, `receiptId` and `operationId`. Correction also requires `expectedRevision` and `reason`. List queries accept page and limit. Receipt retrieval redirects to short-lived private delivery after authorization. No raw storage metadata or public price information is returned.
+
+Status summaries expose locked total, minimum advance, effective paid amount, balance, required amount, shortfall, financial-state-known and eligibility signals. Unknown legacy amounts remain null and financial mutations requiring a known balance are denied. `approvalOrigin` distinguishes historical approval from revised approval, with unknown historical actors and timestamps preserved. Eligibility summaries expose `attendanceProgressKnown: false` and an advance-only basis; they are preliminary until authoritative attendance integration. Payment confirmation replay returns the current effective payment representation, including any later correction. Admission status is canonical Auth verification status. Full review and payment history is private to authorized accounts. Historical payment flags are preserved without deriving an opening balance. The Student payment projection confirmation actor/time identifies the latest original confirmation, while correction actor/time remains in the immutable correction history. Production approval remains closed pending mandatory documents. Frontend and live provider integration remain pending.

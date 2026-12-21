@@ -316,7 +316,7 @@ Failed and uncertain reserved sends retain their budget charges. Duplicate corre
 
 Before deploying the revised index and records, create and approve a controlled version-aware migration with read-only preflight, backup and maintenance prerequisites, apply and verification. Finding A6-04 requires the historical Students migration to reject incompatible revised records before writes or handle them through approved version-aware migration logic. Future coverage must test mixed-version detection, rejection without partial writes and preservation of legitimate legacy behavior. Phase 7.5 implements a mixed-version preflight that rejects revised data before historical writes. Developer automated verification passed in Phase 7.5. Controlled rollout remains pending.
 
-Course package, admission/payment approval and password recovery persistence designs remain pending. The approved requirement for backend-owned historical price snapshots must be reflected in their later design. No student-facing price exposure is permitted. [Revised requirements](REQUIREMENTS.md#phase-7--revised-mobile-only-registration) · [Current status](../../PROJECT_STATUS.md#phase-73a-otp-infrastructure-completion)
+Course package and private historical price snapshots are implemented. Phase 7.6 adds admission/payment persistence, pending verification. Password recovery orchestration remains pending. Registration Course pricing is private; authenticated Students may view their own agreed amounts via authorized endpoints. [Revised requirements](REQUIREMENTS.md#phase-7--revised-mobile-only-registration) · [Current status](../../PROJECT_STATUS.md#phase-73a-otp-infrastructure-completion)
 
 ## Step 3.9 — Sensitive changes
 
@@ -413,9 +413,9 @@ Phase 11 covers backend runtime and API testing. Phase 12 covers frontend implem
 
 ## Step 3.13 — Consolidated V1 scope
 
-The historical Phase 3 approval covered the original ten-collection design and entity structures. The historical final student application submission route stays disabled until the Documents dependency is resolved. The revised admission process awaits implementation under the Phase 7 payment confirmation and approval requirements. Verification bypasses remain prohibited.
+The historical Phase 3 approval covered the original ten-collection design and entity structures. The historical final student application submission route stays disabled until the Documents dependency is resolved. The revised admission process is implemented behind the disabled Phase 7.6 feature flag and awaits verification. Verification bypasses remain prohibited.
 
-The original V1 scope deferred email replacement, password recovery, Aadhaar/NPR storage, course management, enrollment, payments, receipts, practice sessions, examinations, driving tests, licence tracking, advanced dashboards, and international addresses. Phase 7 now schedules course packages, payment/admission approval, password recovery and mobile-number change as separate pending phases.
+The original V1 scope deferred email replacement, password recovery, Aadhaar/NPR storage, course management, enrollment, payments, receipts, practice sessions, examinations, driving tests, licence tracking, advanced dashboards, and international addresses. Phase 7 now schedules course packages, payment/admission approval, password recovery and mobile-number change as separate phases. The admission/payment backend awaits verification.
 
 ### Open technical items
 
@@ -436,3 +436,19 @@ Implemented and developer-verified. The existing draft gains policy version 2, a
 The Student profile gains optional immutable `originatingDraftId` and `courseSnapshot`, and internal `payment` with status PENDING and nullable confirmation metadata. Snapshot includes authoritative Course ID, code, name, vehicle class metadata, theory flag, amount in paise, INR, version and capture timestamp. No historical snapshots or amounts are fabricated. The `uq_student_profiles_originating_draft` partial unique index covers ObjectId origins. `uq_otp_operation_binding_v2` protects revised OTP operation bindings. Existing legacy indexes remain intact. The new fields are excluded from public responses and price-bearing fields are excluded from default profile queries.
 
 The `students-v2` migration uses explicit target/replica-set confirmation and backup/restore/maintenance prerequisites. It verifies existing index definitions, detects duplicate bindings and origins, creates and verifies missing revised indexes before cancelling legacy self-registration drafts, revoking their scopes and invalidating legacy activation challenges. Cancelled drafts retain no active authorization and are purged no later than original expiry. `students-v1` refuses mixed-version revised records before any writes (A6-04 implementation). Migration tooling passed developer-controlled automated verification. Migration application and verification against an application database remain pending separate approval. Course migration remains independently authorized. Production provider and shared CAPTCHA prerequisites remain open.
+
+## Phase 7.6 — Admissions and financial persistence
+
+Course and private Student snapshot documents support optional version-1 financial terms. Existing snapshots and payment flags retain their original meaning. New registrations initialize an admission atomically when the admission feature is enabled. Five new native MongoDB collections use explicit validators and ten custom indexes.
+
+| Collection | Responsibility | Custom indexes |
+| --- | --- | --- |
+| admissions | One record per Student/user, locked fee and terms, revision, review audit and effective paid total | Unique Student and user, creation order |
+| payments | Immutable original and current effective payment, revision and operation digest | Unique admission/operation, history order |
+| payment_corrections | Previous and corrected values, actor, reason and evidence | Unique admission/operation and payment/revision |
+| payment_receipt_assets | Private asset binding, uploader, purpose, expiry and attachment | Unique asset, staged reconciliation |
+| notification_outbox | Transactional event identity, type, audience and revision | Event time order |
+
+Auth user/session authorization fences serialize protected mutations against credential and status changes. No new Auth index is required. Student payment and review projections update in the same transaction as the financial record and canonical Auth status. No TTL index removes receipt evidence.
+
+The admissions-v1 script uses the existing confirmed-target, maintenance and verified-backup argument requirements. Dry-run and verify are read-only. Apply creates missing collections and indexes only, validates existing definitions and checks duplicates and financial totals. Existing migration apply paths reject revised admission records. No legacy payment amounts are backfilled. Zero reconciliation is deferred until an evidence policy is approved. Historical payment flags remain intact. Migration verification checks both parent and child relationships, including orphaned corrections, receipts, outbox events, missing revised admissions and conflicting operation identifiers. Legacy apply guards also detect revised Course terms and Student snapshots even when financial collections are empty. Actual execution, real provider provisioning and feature activation require separate authorization.

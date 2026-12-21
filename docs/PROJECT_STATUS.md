@@ -79,7 +79,7 @@ Phase 4.5A implements the HTTP session-boundary correction and Phase 4.5B indepe
 Phase 5.1 implements login and current-user confirmation. Registration and password recovery remain unintegrated. Redux Toolkit serves shared client state. Phase 4.5C provides independent normal and registration RTK Query slices with guarded Axios base queries, generation-based cache isolation, expiration cleanup and serialized transition helpers. Credential-bearing operations use ephemeral guarded Axios services outside Redux. The retained regression commands are documented in the README.
 
 1. Complete manual Git Milestone 7 review and commits for the approved Phase 7.5 backend.
-2. Proceed to Phase 7.6 only after approval, following the [revised Phase 7 roadmap](#revised-phase-7-roadmap). Production Phase 7.3B remains deferred.
+2. Complete developer verification and approval of Phase 7.6 before Phase 7.7, following the [revised Phase 7 roadmap](#revised-phase-7-roadmap). Production Phase 7.3B remains deferred.
 3. Retain frontend bundle optimization as a separate deferred task requiring approval.
 
 Remaining live verification includes the specific Phase 5.3 and Phase 6 limitations below and Phase 7 restricted registration cookie and cache isolation. Super Admin login has been verified in Phase 6.6. Live verified-mobile sign-in remains deferred.
@@ -227,14 +227,14 @@ Actual broken stdout was not reproduced in the manual smoke test. The revised sc
 
 ### Revised Phase 7 roadmap
 
-The roadmap retains sequential phase approval. Phase 7.4 implementation and final verification are complete and approved, and Git Milestone 6 is completed. Phase 7.5 is implemented and developer-approved after automated verification. Git Milestone 7 is prepared for manual Git review. Phase 7.6 is the next implementation phase, subject to approval.
+The roadmap retains sequential phase approval. Phase 7.4 implementation and final verification are complete and approved, and Git Milestone 6 is completed. Phase 7.5 is completed, developer-approved and committed in Git Milestone 7. Phase 7.6 backend implementation is in place, awaiting developer-controlled verification and approval.
 
 | Phase | Scope |
 | --- | --- |
 | 7.3B | Production 2Factor SMS adapter deferred; provider and DLT clarification pending |
 | 7.4 | Course package backend completed, approved and committed in Git Milestone 6 |
-| 7.5 | Mobile-first student registration backend completed and developer-verified; Git Milestone 7 pending manual commit |
-| 7.6 | Admission and payment approval backend, next phase pending approval |
+| 7.5 | Mobile-first student registration backend completed, developer-verified and committed |
+| 7.6 | Admission and manual payment backend implemented; developer verification pending |
 | 7.7 | Student registration frontend |
 | 7.8 | Pending student dashboard |
 | 7.9 | Super Admin course management frontend |
@@ -276,7 +276,7 @@ The latest frontend entry bundle measures 731.15 kB (235.73 kB gzipped), compare
 - Verify live OTP delivery and implement a production SMS provider and shared atomic CAPTCHA replay protection.
 - Decide the landline format and the compatibility policy for legacy email-only registration.
 - Confirm the rollout region list for manual addresses. Local development uses an explicitly configured allowlist of supported Indian regions outside Kerala.
-- Complete the revised admission and payment approval workflow and the remaining deferred Students features. The historical Documents-dependent submission route remains disabled. Staff-assisted registration, document collection, rejection/resubmission and phone-change approval rules for the revised workflow require separate decisions.
+- Verify the revised admission and payment workflow and complete the remaining deferred Students features. The historical Documents-dependent submission route remains disabled. Staff-assisted registration, document collection and phone-change approval rules for the revised workflow require separate decisions.
 
 ## Future work
 
@@ -312,6 +312,14 @@ Implementation and developer-controlled automated verification are complete and 
 
 The developer confirmed all 24/24 consolidated verification steps passed before this documentation update. Backend unit tests passed 575/575, backend integration tests passed 277/277 and frontend tests passed 120/120, totaling 972/972 regression tests. Focused Phase 7.5 unit tests passed 14/14 and focused integration tests passed 26/26. All four TypeScript checks, frontend ESLint, backend and frontend production builds and complete whitespace verification passed. All 49 working-tree SHA-256 hashes and the actual Git index were preserved during developer verification.
 
-Git Milestone 7 awaits manual commit preparation review. The approved implementation baseline is `46fa8a7687f6ad0b951d3a4dacaff56708fb3944` on `feature/student-self-registration-frontend`. Phase 7.6 (admission and payment approval backend) is next, pending explicit implementation approval.
+Git Milestone 7 was completed before Phase 7.6. The approved implementation baseline is `46fa8a7687f6ad0b951d3a4dacaff56708fb3944` on `feature/student-self-registration-frontend`. Phase 7.6 implementation was subsequently authorized at baseline `66502cd866948e3c253988a0f89470afe9c6caa9`.
 
-Actual Course and Students database migration, feature activation, provider integration, shared CAPTCHA replay protection, live verification and deployment remain separate approval gates. The frontend registration flow, admission review, payment confirmation, password recovery and authenticated phone change remain pending. Existing landline-format and other deferred requirements remain open. Controlled Course display excludes packages with unidentified vehicle classes before pagination and revalidates the rule at selection and submission. Developer-verified integration coverage confirms controlled eligibility, transactional rollback, and delayed replacement SMS acceptance after successful registration without OTP or authorization resurrection. Identical controlled packages can still be indistinguishable. Access policies for INCOMPLETE, UNDER_REVIEW and REJECTED Students remain for Phase 7.6. The developer-confirmed frontend entry bundle remains 731.15 kB raw and 235.73 kB gzip, with its increase unexplained and investigation required before release. Production readiness and Student registration frontend completion remain unapproved.
+Actual Course and Students database migration, feature activation, provider integration, shared CAPTCHA replay protection, live verification and deployment remain separate approval gates. The frontend registration flow, password recovery and authenticated phone change remain pending. Admission review and manual payment implementation await developer verification. Existing landline-format and other deferred requirements remain open. Controlled Course display excludes packages with unidentified vehicle classes before pagination and revalidates the rule at selection and submission. Developer-verified integration coverage confirms controlled eligibility, transactional rollback, and delayed replacement SMS acceptance after successful registration without OTP or authorization resurrection. Identical controlled packages can still be indistinguishable. Phase 7.6 restricts normal Student Master Data access to APPROVED accounts when the admission flag is enabled. The developer-confirmed frontend entry bundle remains 731.15 kB raw and 235.73 kB gzip, with its increase unexplained and investigation required before release. Production readiness and Student registration frontend completion remain unapproved.
+
+## Phase 7.6 — Admission and manual payments
+
+Backend implementation awaits developer-controlled verification. The previously verified Phase 7.5 total remains 972 tests (575 backend unit, 277 backend integration, 120 frontend). Phase 7.6 adds financial policy and admission/payment integration coverage; no new test result is claimed.
+
+Versioned Course terms, immutable registration snapshots, review and minimum-advance activation, rejection and Super Admin reopening, manual CASH/UPI payments, audited corrections, private staged receipts and transactional notification events are implemented. Legacy financial history remains unknown. Zero-balance reconciliation is deferred until a dedicated historical evidence policy is approved. The historical full-payment-before-admission rule is superseded for the revised workflow.
+
+`ADMISSION_PAYMENTS_ENABLED` remains disabled by default. Actual admissions-v1 migration, Cloudinary account verification, production SMS, shared CAPTCHA replay protection and mandatory document management require separate approval. Production admission approval is fail closed. Scheduling, attendance, actual additional-charge billing, refunds, notifications delivery and all frontend admission/payment/registration work remain deferred. The targeted Phase 7.6 corrective implementation includes stricter receipt structure checks and pre-upload authorization, migration relationship verification and focused concurrency/security test preparation. Automated verification remains pending. Phase 7.7 awaits Phase 7.6 verification and approval. The latest historical frontend entry bundle remains 731.15 kB (235.73 kB gzip), with investigation pending.

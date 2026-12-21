@@ -1,6 +1,6 @@
 # Student Registration and Profile Management — Business Requirements
 
-This document retains the confirmed historical decisions approved through Phase 4 and Phase 6D, followed by the approved revised Phase 7 direction. Proposed policies, provisional contracts, and open decisions are marked in the relevant sections. Existing Student account registration belongs to Authentication. Phase 7.3A implements the revised OTP infrastructure. The revised onboarding, course package and admission workflows await implementation. [Database design](DATABASE_DESIGN.md) · [API contracts](API_CONTRACTS.md)
+This document retains the confirmed historical decisions approved through Phase 4 and Phase 6D, followed by the approved revised Phase 7 direction. Proposed policies, provisional contracts, and open decisions are marked in the relevant sections. Existing Student account registration belongs to Authentication. Phase 7.3A implements the revised OTP infrastructure. The revised onboarding and course package backend is implemented and developer-verified. Admission and manual payment backend implementation awaits verification. [Database design](DATABASE_DESIGN.md) · [API contracts](API_CONTRACTS.md)
 
 ## 1. Module objective
 
@@ -123,10 +123,10 @@ The following business direction is approved for the revised student self-regist
 3. Collect personal details, addresses and the selected course package in a unified form. Require password creation, password confirmation and CAPTCHA.
 4. Super Admin configures fixed course package prices. Student-facing responses and client storage must never expose course prices. The backend owns historical course price snapshots.
 5. Permit normal student login after successful registration and restrict the student dashboard until admission approval.
-6. An authorized Staff member or Super Admin confirms that full payment has been received before approving admission. The backend enforces payment confirmation and approval, including audit actor and timestamp information for these actions.
-7. Online payment gateways, installments, discounts and individual price overrides are outside the approved scope.
+6. The historical full-payment-before-approval decision is superseded by Phase 7.6: successful review and confirmed payments meeting the immutable minimum advance are both required. Audit actor and timestamp information is mandatory.
+7. Configurable installments and manual payment recording are approved in Phase 7.6. Online payment gateways, discounts and individual price overrides remain deferred.
 
-This direction supersedes the Phase 6D dual-contact requirements for new registrations, the historical profile-first mobile verification order in decision 10, and vehicle-class-only selection as the revised onboarding flow. Existing email accounts and login behavior remain a compatibility concern. The current historical submission route remains disabled as recorded in decisions 7 and 99. The revised admission workflow will use the approved payment and admission requirements, with document collection and its relationship to admission awaiting a separate decision. Detailed Staff-assisted registration, rejection/resubmission and phone-change approval requirements remain unresolved. The legacy email-only registration compatibility policy also remains pending.
+This direction supersedes the Phase 6D dual-contact requirements for new registrations, the historical profile-first mobile verification order in decision 10, and vehicle-class-only selection as the revised onboarding flow. Existing email accounts and login behavior remain a compatibility concern. The current historical submission route remains disabled as recorded in decisions 7 and 99. The revised admission workflow will use the approved payment and admission requirements, with document collection and its relationship to admission awaiting a separate decision. Detailed Staff-assisted registration and phone-change approval requirements remain unresolved. The legacy email-only registration compatibility policy also remains pending.
 
 The historical role, profile, address and workflow descriptions below remain available for compatibility and migration context. Where they conflict with the revised direction above, the revised requirements govern future mobile-only registration implementation. No new registration endpoint or admission state transition is approved by this document alone.
 
@@ -353,7 +353,7 @@ Detailed enforcement of these transitions remains pending technical design.
 
 Final submission must validate all required information, mobile verification and document requirements.
 
-The historical final submission route remains disabled until its Documents dependency is resolved. The revised admission process requires the approved full-payment confirmation and authorized approval. Detailed document, rejection and resubmission requirements remain pending for the revised workflow. Verification bypasses are prohibited.
+The historical final submission route remains disabled until its Documents dependency is resolved. The revised admission process requires successful review and confirmed payment of the minimum advance. Mandatory document management remains deferred. Phase 7.6 defines rejection and Super Admin reconsideration with a fresh review. Verification bypasses are prohibited.
 
 ## 11. Approved profile management
 
@@ -455,6 +455,26 @@ These will be handled in their respective future phases or modules.
 
 ## Phase 7.5 approved implementation decisions
 
-The revised self-registration workflow starts with an Indian mobile number, CAPTCHA-protected SMS OTP and restricted credential rotation. Verified mobile ownership is read-only within a registration. Changing the number explicitly restarts verification, clears all saved form data and revokes obsolete registration authorization without extending original expiry or resetting abuse budgets. After personal details and addresses, the student chooses a Course by opaque ID and version, creates a password and submits with final CAPTCHA. The mobile-only account is ACTIVE with admission PENDING and verified phone, null email and unverified email. Payment is PENDING, with confirmation actor and timestamp null. Authentication requires separate login. Full Student access requires approved admission. Document collection, payment confirmation and admission workflows remain deferred.
+The revised self-registration workflow starts with an Indian mobile number, CAPTCHA-protected SMS OTP and restricted credential rotation. Verified mobile ownership is read-only within a registration. Changing the number explicitly restarts verification, clears all saved form data and revokes obsolete registration authorization without extending original expiry or resetting abuse budgets. After personal details and addresses, the student chooses a Course by opaque ID and version, creates a password and submits with final CAPTCHA. The mobile-only account is ACTIVE with admission PENDING and verified phone, null email and unverified email. Payment is PENDING, with confirmation actor and timestamp null. Authentication requires separate login. Full Student access requires approved admission. Document collection remains deferred. Phase 7.6 adds admission and payment workflows behind a disabled feature flag.
 
-Course choices expose controlled vehicle-class labels, opaque IDs, version and theory inclusion only. Historical internal pricing and arbitrary editable text are private. Student registration requires every vehicle class to exist, remain active and have a recognized controlled label (LMV, MCWG, MCWOG or TRANS). The entire Course is excluded when any reference fails this rule. Listing, selection and submission enforce the rule, while administrative Course availability is preserved. Identical choices need a separate display-policy decision if additional semantics are required. Access policies for INCOMPLETE, UNDER_REVIEW and REJECTED accounts remain for Phase 7.6. The revised backend workflow is implemented and developer-approved following automated verification. Live frontend registration and production deployment remain pending. Historical business decisions are preserved above for legacy context.
+Course choices expose controlled vehicle-class labels, opaque IDs, version and theory inclusion only. Historical internal pricing and arbitrary editable text are private. Student registration requires every vehicle class to exist, remain active and have a recognized controlled label (LMV, MCWG, MCWOG or TRANS). The entire Course is excluded when any reference fails this rule. Listing, selection and submission enforce the rule, while administrative Course availability is preserved. Identical choices need a separate display-policy decision if additional semantics are required. Phase 7.6 restricts normal Student Master Data access to approved accounts when enabled. The revised backend workflow is implemented and developer-approved following automated verification. Live frontend registration and production deployment remain pending. Historical business decisions are preserved above for legacy context.
+
+## Phase 7.6 — Approved admission and manual payment requirements
+
+The approved initial Course fees and advances are configurable, in INR.
+
+| Package | Fee | Minimum advance |
+| --- | ---: | ---: |
+| LMV + MC full training | 16500 | 5000 |
+| LMV full training | 10000 | 4000 |
+| MC full training | 7500 | 3000 |
+| LMV + MC limited practice | 12000 | 4000 |
+| LMV + MC license only | 5500 | 3000 |
+| LMV license only | 4500 | 2500 |
+| MC license only | 3000 | 2000 |
+
+Full training includes 25 car classes and 5 H-practice sessions for LMV, and 25 motorcycle classes of 20 minutes for MC. Combined training totals 55 sessions. Car and H-practice duration, limited-practice allowances and installment schedules require explicit configuration. License-only packages may include practice and require full payment before driving-test scheduling. Extra car and H-practice sessions cost INR 300 each, extra motorcycle practice of 30 minutes INR 250, and retest INR 600. These are configurable initial values; FULL_TRAINING allowances remain dynamically configurable and no default packages are automatically activated.
+
+Successful review and confirmed minimum advance activate admission. Staff or Super Admin can review and record CASH or UPI payments with mandatory private JPG/JPEG, PNG or PDF evidence (maximum 5 MiB). Super Admin corrections preserve original amounts, receipt evidence and audit history. Rejection preserves login and own financial/status access, disallows new payments, and requires Super Admin reopening with an audit reason and fresh review. Corrections below the advance preserve approved admission and restrict further classes or tests as applicable. Pending, incomplete, under-review and rejected accounts cannot access admitted-Student Master Data with the admission flag enabled.
+
+The installment policy uses verified completed sessions, including car, H-practice and motorcycle classes. Early payments contribute to later milestones. No attendance source or scheduling workflow exists yet. Full document management, production approval, payment overrides, additional-charge billing, refunds, delivery notifications, and permanent evidence retention remain deferred. Legacy unknown payment balances remain unknown and prevent financial mutations requiring a known balance. Historical approval and payment flags are preserved. Zero reconciliation requires a separately approved historical evidence policy. Current eligibility summaries use preliminary advance-only information because authoritative attendance is unavailable. Phase 7.6 backend corrective implementation awaits verification.
